@@ -1,0 +1,65 @@
+// The Models page and the model picker.
+import {$, api, button, bytes, el, redraw} from './util.js';
+
+export const usable = model => model.installed && !model.install;
+
+function state(model, data) {
+  if (data.downloading === model.id) return 'Downloading';
+  if (data.active === model.id && usable(model)) return data.loaded === model.id ? 'In use, loaded in memory' : 'In use';
+  return model.installed ? 'Downloaded' : 'Not downloaded';
+}
+
+function card(model, data, run) {
+  const {license} = model;
+  const busy = data.downloading === model.id;
+  const change = (path, method, body) => () => run(() => api('models' + path, method, body));
+  const actions = el('div', {className: 'actions'});
+  if (busy) actions.append(button('Cancel', change('/cancel-download', 'POST')));
+  if (usable(model) && data.active !== model.id) actions.append(button('Use this model', change('/active', 'PUT', {id: model.id}), 'primary'));
+  if (!data.downloading) {
+    if (!model.installed) actions.append(button(model.frees ? 'Continue download' : 'Download', change(`/${model.id}/download`, 'POST'), 'primary'));
+    if (data.loaded === model.id) actions.append(button('Unload from memory', change('/unload', 'POST')));
+    if (model.frees) actions.append(button('Delete', () => {
+      if (confirm(`Delete ${model.name}? This frees ${bytes(model.frees)}. You can download it again later.`)) change('/' + model.id, 'DELETE')();
+    }, 'danger'));
+  }
+  const node = el('article', {className: 'panel model' + (data.active === model.id && usable(model) ? ' active' : '')},
+    el('div', {className: 'head'}, el('h2', {textContent: model.name}), el('span', {className: 'hint', textContent: state(model, data)})),
+    el('p', {textContent: model.about}),
+    el('ul', {}, ...model.skills.map(skill => el('li', {textContent: skill}))),
+    el('p', {}, el('span', {className: 'badge' + (license.commercial ? ' ok' : ''), textContent: license.commercial ? 'Commercial use' : 'Non-commercial'}),
+      ' ', el('a', {href: license.url, target: '_blank', rel: 'noopener', textContent: license.name})),
+    el('p', {className: 'hint', textContent: license.note}));
+  if (model.install) node.append(el('p', {className: 'hint'}, 'Needs extra libraries. In the project folder, run: ', el('code', {textContent: model.install})));
+  node.append(el('p', {className: 'hint size'}));
+  if (busy) node.append(el('progress', {max: model.total, ariaLabel: 'Download progress'}));
+  node.append(actions);
+  return node;
+}
+
+export function drawModels(data, run) {
+  const host = $('modelList');
+  const shape = [data.active, data.loaded, data.downloading, data.models.map(m => [m.installed, m.install, m.frees > 0])];
+  redraw(host, shape, () => data.models.map(m => card(m, data, run)));
+  data.models.forEach((m, i) => {
+    const here = m.done ? `, ${bytes(m.done)} already here` : '';
+    host.children[i].querySelector('.size').textContent = data.downloading === m.id ? `${bytes(m.done)} of ${bytes(m.total)}`
+      : m.installed ? bytes(m.total) : `${bytes(m.total - m.done)} to download${here}`;
+    const bar = host.children[i].querySelector('progress');
+    if (bar) bar.value = m.done;
+  });
+
+  const ready = data.models.filter(usable);
+  const active = data.models.find(m => m.id === data.active);
+  const pick = $('modelPick');
+  redraw(pick, ready.map(m => m.id), () => ready.map(m => el('option', {value: m.id, textContent: m.name})));
+  if (document.activeElement !== pick) pick.value = data.active;
+  pick.disabled = $('go').disabled = !ready.length;
+  $('modelLicense').textContent = ready.length ? active.license.note : 'No model is ready yet.';
+
+  const downloading = data.models.find(m => m.id === data.downloading);
+  $('needModel').hidden = ready.length > 0 || location.hash === '#models';
+  $('needModelText').textContent = downloading
+    ? `Downloading ${downloading.name}: ${bytes(downloading.done)} of ${bytes(downloading.total)}`
+    : 'Download a music model before you make your first clip.';
+}

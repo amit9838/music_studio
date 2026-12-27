@@ -69,6 +69,7 @@ Tests use a temporary folder and a fake model, so they need no downloads. Plain
     server/
       config.py            reads config.toml
       logs.py              shared log file
+      memory.py            memory use of a process
       library.py           saved tracks (SQLite and WAV files)
       jobs.py              generation queue
       mcp_server.py        MCP tools

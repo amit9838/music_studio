@@ -5,10 +5,11 @@ import sys
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
+from typing import Any
 
 import uvicorn
 from fastapi import FastAPI
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
@@ -18,6 +19,15 @@ from ..mcp_server import mcp
 from . import mcp_endpoint, models, routes, system
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
+
+
+class FreshStaticFiles(StaticFiles):
+    """Makes browsers check for new versions, so an update never mixes old and new files."""
+
+    def file_response(self, *args: Any, **kwargs: Any) -> Response:
+        response = super().file_response(*args, **kwargs)
+        response.headers["Cache-Control"] = "no-cache"
+        return response
 
 
 @asynccontextmanager
@@ -31,7 +41,7 @@ def create_app() -> FastAPI:
     for module in (routes, models, system):
         app.include_router(module.router)
     app.router.routes.extend(mcp_endpoint.routes)
-    app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
+    app.mount("/static", FreshStaticFiles(directory=STATIC_DIR), name="static")
     app.add_middleware(mcp_endpoint.McpSwitch)
     # Stops other websites from reaching this server through DNS tricks.
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1", WEB.host])

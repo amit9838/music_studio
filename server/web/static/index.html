@@ -8,68 +8,124 @@
 <script type="module" src="/static/app.js"></script>
 </head>
 <body>
-<header>
-  <h1>Music Studio</h1>
-  <nav><a href="#create">Create</a><a href="#models">Models</a><a href="#dashboard">Dashboard</a><a href="#guide">Prompt guide</a></nav>
-</header>
-<div id="model" class="item" hidden>
-  <div class="head"><p id="modelText" role="status"></p><button type="button" class="solid" id="modelGet">Download</button></div>
-  <progress id="modelBar" aria-label="Model download progress"></progress>
-  <div id="modelError" class="bad" role="alert"></div>
-</div>
-<main id="create-page">
-<form id="form">
-  <label for="prompt">Describe the music</label>
-  <textarea id="prompt" required maxlength="500" placeholder="Warm lo-fi hip hop, mellow piano, soft drums, slow tempo"></textarea>
-  <small>Instrumental only. Name a genre, instruments, mood and tempo.</small>
-  <label for="seconds">Length <output id="secondsOut"></output></label>
-  <input id="seconds" type="range" min="1" step="1">
-  <details>
-    <summary>More settings</summary>
-    <label for="guidance">Prompt strength <output id="guidanceOut"></output></label>
-    <input id="guidance" type="range" min="1" max="10" step="0.5">
-    <label for="temperature">Variety <output id="temperatureOut"></output></label>
-    <input id="temperature" type="range" min="0.1" max="2" step="0.1">
-    <label for="seed">Seed</label>
-    <input id="seed" type="number" min="0" max="2147483647" step="1" placeholder="Random">
-    <small>Use the same seed and settings to repeat a clip.</small>
-  </details>
-  <button id="go">Generate</button>
-  <p id="using" class="meta" hidden>Using <span id="usingName"></span>. <a class="link" href="#models">Change</a></p>
-  <p id="message" class="bad" role="alert"></p>
-</form>
-<section aria-label="Tracks">
-  <h2>Your tracks</h2>
-  <div id="jobs"></div>
-  <div id="tracks"></div>
-  <p id="empty" class="meta" hidden>No tracks yet. Describe some music and press Generate.</p>
-</section>
+<aside class="side">
+  <a class="brand" href="#overview">Music Studio</a>
+  <nav aria-label="Main">
+    <a href="#overview">Overview</a>
+    <a href="#library">Library <span class="count" id="navTracks"></span></a>
+    <a href="#models">Models</a>
+    <a href="#claude">Claude</a>
+    <a href="#logs">Logs</a>
+    <a href="#guide">Prompt guide</a>
+  </nav>
+  <p class="side-status" role="status"><span class="dot" id="dot"></span><span id="sideState">Connecting</span></p>
+</aside>
+
+<main>
+  <p id="error" class="notice bad" role="alert" hidden></p>
+  <div id="needModel" class="notice" hidden>
+    <span id="needModelText"></span>
+    <a class="button" href="#models">Open Models</a>
+  </div>
+
+  <section id="overview-page" class="page">
+    <h1>Overview</h1>
+    <dl class="tiles" id="tiles"></dl>
+    <div class="columns">
+      <form id="form" class="panel">
+        <h2>New clip</h2>
+        <label for="prompt">Describe the music</label>
+        <textarea id="prompt" required maxlength="500" placeholder="Hard trap beat, 808 bass, crisp hi-hats, fast"></textarea>
+        <p class="hint">Instrumental only. Name a genre, instruments, mood and tempo.</p>
+        <label for="modelPick">Model</label>
+        <select id="modelPick"></select>
+        <p class="hint" id="modelLicense"></p>
+        <label for="seconds">Length <output id="secondsOut"></output></label>
+        <input id="seconds" type="range" min="1" step="1">
+        <details>
+          <summary>More settings</summary>
+          <label for="guidance">Prompt strength <output id="guidanceOut"></output></label>
+          <input id="guidance" type="range" min="1" max="10" step="0.5">
+          <label for="temperature">Variety <output id="temperatureOut"></output></label>
+          <input id="temperature" type="range" min="0.1" max="2" step="0.1">
+          <label for="seed">Seed</label>
+          <input id="seed" type="number" min="0" max="2147483647" step="1" placeholder="Random">
+          <p class="hint">Use the same model, seed and settings to repeat a clip.</p>
+        </details>
+        <button id="go" class="primary">Generate</button>
+      </form>
+      <div class="stack">
+        <section class="panel">
+          <h2>In progress</h2>
+          <div id="jobs"></div>
+        </section>
+        <section class="panel">
+          <div class="head"><h2>Latest tracks</h2><a href="#library">See all</a></div>
+          <div id="latest"></div>
+        </section>
+        <div class="charts">
+          <section class="panel">
+            <h2>App memory</h2>
+            <p class="hint">Last 5 minutes, while this page is open</p>
+            <div class="chart" id="memoryChart"></div>
+          </section>
+          <section class="panel">
+            <h2>Time to make a clip</h2>
+            <p class="hint">Seconds of work per second of music. Lower is faster.</p>
+            <div class="chart" id="speedChart"></div>
+          </section>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="library-page" class="page" hidden>
+    <h1>Library</h1>
+    <div class="filters">
+      <input id="search" type="search" placeholder="Search prompts" aria-label="Search prompts">
+      <label class="check"><input id="commercial" type="checkbox"> Commercial use allowed</label>
+      <span class="hint" id="shown"></span>
+    </div>
+    <div class="panel flush"><table>
+      <thead><tr><th><span class="sr">Play</span></th><th>Prompt</th><th>Model</th><th class="num">Length</th><th class="num">Made in</th><th>Created</th><th><span class="sr">Actions</span></th></tr></thead>
+      <tbody id="tracks"></tbody>
+    </table><p id="empty" class="blank" hidden></p></div>
+  </section>
+
+  <section id="models-page" class="page" hidden>
+    <h1>Models</h1>
+    <p class="hint lead">The model in use makes clips here and in Claude. Deleting a model keeps your tracks. <span id="disk"></span></p>
+    <div id="modelList" class="models"></div>
+  </section>
+
+  <section id="claude-page" class="page" hidden>
+    <h1>Claude</h1>
+    <div class="panel narrow">
+      <div class="head"><h2>MCP server: <span id="mcpState"></span></h2><button type="button" class="primary" id="mcpToggle">Start</button></div>
+      <p>Lets Claude make music through this app and share its loaded model.</p>
+      <p>To connect Claude Code, start the server and run this once:</p>
+      <pre id="mcpCommand"></pre>
+      <button type="button" data-copy="mcpCommand">Copy command</button>
+      <p class="hint" id="clients"></p>
+    </div>
+  </section>
+
+  <section id="logs-page" class="page" hidden>
+    <div class="head"><h1>Logs</h1><button type="button" data-copy="logText">Copy logs</button></div>
+    <pre id="logText" class="tall" tabindex="0" aria-label="Logs"></pre>
+  </section>
+
+  <section id="guide-page" class="page" hidden>
+    <div class="head"><h1>Prompt guide</h1><button type="button" class="primary" data-copy="guideText">Copy guide</button></div>
+    <p class="hint lead">Paste this into any AI assistant, then ask it for music prompts. It describes the model in use.</p>
+    <pre id="guideText"></pre>
+  </section>
 </main>
-<div class="page" id="dashboard-page" hidden>
-  <p id="dashError" class="bad" role="alert"></p>
-  <section>
-    <div class="head"><h2>MCP server: <span id="mcpState"></span></h2><button type="button" class="solid" id="mcpToggle">Start</button></div>
-    <p class="meta">Lets Claude make music through this app, sharing its loaded model. To connect Claude Code, start the server and run this once:</p>
-    <pre id="mcpCommand"></pre>
-    <button type="button" data-copy="mcpCommand">Copy command</button>
-    <p class="meta" id="clients"></p>
-  </section>
-  <section><h2>Model and memory</h2><dl id="stats"></dl></section>
-  <section>
-    <div class="head"><h2>Logs</h2><button type="button" data-copy="logs">Copy logs</button></div>
-    <pre id="logs" tabindex="0" aria-label="Logs"></pre>
-  </section>
-</div>
-<div class="page" id="models-page" hidden>
-  <h2>Models</h2>
-  <p class="meta">The model in use makes clips here and in Claude. Your saved tracks are kept when you delete a model.</p>
-  <p id="modelsError" class="bad" role="alert"></p>
-  <div id="modelList"></div>
-</div>
-<div class="page" id="guide-page" hidden>
-  <div class="head"><h2>Prompt guide</h2><button type="button" class="solid" data-copy="guideText">Copy guide</button></div>
-  <p class="meta">Paste this into any AI assistant, then ask it for music prompts.</p>
-  <pre id="guideText"></pre>
+
+<div class="player" id="player" hidden>
+  <div class="now"><strong id="nowPrompt"></strong><span class="hint" id="nowDetail"></span></div>
+  <audio id="audio" controls></audio>
+  <button type="button" id="closePlayer">Close</button>
 </div>
 </body>
 </html>

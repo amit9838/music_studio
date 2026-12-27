@@ -14,8 +14,10 @@ def make(client, prompt="calm piano", **settings):
 
 def test_page_and_assets(client):
     assert "/static/app.js" in client.get("/").text
-    assert client.get("/static/app.js").status_code == 200
-    assert client.get("/static/style.css").status_code == 200
+    for name in ("app.js", "charts.js", "models.js", "tracks.js", "util.js", "style.css"):
+        response = client.get(f"/static/{name}")
+        assert response.status_code == 200
+        assert response.headers["cache-control"] == "no-cache"
 
 
 def test_rejects_other_hosts(client):

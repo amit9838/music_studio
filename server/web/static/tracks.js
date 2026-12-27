@@ -1,0 +1,105 @@
+// The library table, the latest tracks, jobs in progress and the player.
+import {$, api, button, el, redraw, seconds, when} from './util.js';
+
+const audio = $('audio');
+let playing = null;
+
+const audioUrl = track => `/api/tracks/${track.id}/audio`;
+
+function badge(model) {
+  const allowed = model?.license.commercial;
+  return el('span', {className: 'badge' + (allowed ? ' ok' : ''), textContent: allowed ? 'Commercial use' : 'Non-commercial'});
+}
+
+function play(track, modelName) {
+  if (playing === track.id) {
+    if (audio.paused) audio.play(); else audio.pause();
+    return;
+  }
+  playing = track.id;
+  audio.src = audioUrl(track);
+  $('nowPrompt').textContent = track.prompt;
+  $('nowDetail').textContent = `${modelName}, ${seconds(track.seconds)}`;
+  $('player').hidden = false;
+  audio.play();
+}
+
+function closePlayer() {
+  audio.pause();
+  audio.removeAttribute('src');
+  playing = null;
+  $('player').hidden = true;
+  labelPlayButtons();
+}
+
+function labelPlayButtons() {
+  for (const node of document.querySelectorAll('[data-play]')) {
+    const active = node.dataset.play === playing && !audio.paused;
+    node.textContent = active ? 'Pause' : 'Play';
+    node.setAttribute('aria-label', `${active ? 'Pause' : 'Play'}: ${node.dataset.prompt}`);
+  }
+}
+for (const event of ['play', 'pause', 'ended']) audio.addEventListener(event, labelPlayButtons);
+$('closePlayer').onclick = closePlayer;
+
+function playButton(track, name) {
+  const node = button('Play', () => play(track, name), 'play');
+  node.dataset.play = track.id;
+  node.dataset.prompt = track.prompt;
+  return node;
+}
+
+export function drawTracks({tracks, models}, {run, reuse}) {
+  const byId = Object.fromEntries(models.map(m => [m.id, m]));
+  const name = track => byId[track.model]?.name || track.model;
+  if (playing && !tracks.some(t => t.id === playing)) closePlayer();
+
+  const words = $('search').value.trim().toLowerCase();
+  const shown = tracks.filter(t => t.prompt.toLowerCase().includes(words)
+    && (!$('commercial').checked || byId[t.model]?.license.commercial));
+  $('navTracks').textContent = tracks.length || '';
+  $('shown').textContent = shown.length === tracks.length ? '' : `${shown.length} of ${tracks.length} tracks`;
+  $('empty').hidden = shown.length > 0;
+  $('empty').textContent = tracks.length ? 'No tracks match.' : 'No tracks yet. Make one on the Overview page.';
+
+  redraw($('tracks'), [shown, models.length], () => shown.map(t => el('tr', {},
+    el('td', {}, playButton(t, name(t))),
+    el('td', {className: 'prompt'}, t.prompt, el('span', {className: 'hint', textContent: `Seed ${t.seed}`})),
+    el('td', {}, el('span', {textContent: name(t)}), badge(byId[t.model])),
+    el('td', {className: 'num', textContent: seconds(t.seconds)}),
+    el('td', {className: 'num', textContent: seconds(t.took_seconds)}),
+    el('td', {textContent: when(t.created)}),
+    el('td', {}, el('div', {className: 'actions'},
+      el('a', {className: 'button', href: audioUrl(t) + '?download=true', textContent: 'Download'}),
+      button('Reuse', () => reuse(t)),
+      button('Delete', () => {
+        if (confirm('Delete this track and its audio file?')) run(() => api('tracks/' + t.id, 'DELETE'));
+      }, 'danger'))))));
+
+  const latest = tracks.slice(0, 4);
+  redraw($('latest'), [latest, models.length], () => latest.length
+    ? latest.map(t => el('div', {className: 'row'}, playButton(t, name(t)),
+      el('div', {}, el('span', {className: 'clip', textContent: t.prompt}),
+        el('span', {className: 'hint', textContent: `${name(t)}, ${seconds(t.seconds)}`}))))
+    : [el('p', {className: 'blank', textContent: 'Your clips will appear here.'})]);
+  labelPlayButtons();
+}
+
+export function drawJobs(jobs, run) {
+  const host = $('jobs');
+  const shape = jobs.map(j => [j.id, j.status, j.cancel]);
+  redraw(host, shape, () => jobs.length ? jobs.map(j => {
+    const failed = j.status === 'failed';
+    const card = el('div', {className: 'job'}, el('span', {className: 'clip', textContent: j.prompt}),
+      button(failed ? 'Dismiss' : 'Cancel', () => run(() => api('jobs/' + j.id, 'DELETE'))),
+      el('span', {className: failed ? 'state bad' : 'state hint'}));
+    if (!failed) card.append(el('progress', {max: 100, ariaLabel: 'Progress'}));
+    return card;
+  }) : [el('p', {className: 'blank', textContent: 'Nothing is being made right now.'})]);
+  jobs.forEach((j, i) => {
+    const card = host.children[i], bar = card.querySelector('progress');
+    if (bar) bar.value = j.progress;
+    card.querySelector('.state').textContent = j.status === 'failed' ? 'Failed: ' + j.error
+      : j.cancel ? 'Cancelling' : j.status === 'queued' ? 'Waiting' : `Generating, ${j.progress}%`;
+  });
+}
