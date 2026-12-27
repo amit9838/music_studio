@@ -1,4 +1,5 @@
 """Download and delete model files. Used by download_model.py and the web UI."""
+
 import argparse
 import fcntl
 import hashlib
@@ -14,18 +15,18 @@ from . import catalog
 
 _lock = threading.Lock()
 _cancel = threading.Event()
-_state = {"downloading": None, "error": None}  # downloading holds a model id
+_state: dict[str, str | None] = {"downloading": None, "error": None}  # downloading holds a model id
 
 
 class Cancelled(Exception):
-    pass
+    """The user cancelled the download."""
 
 
-def state():
+def state() -> dict:
     return dict(_state)
 
 
-def download(model_id):
+def download(model_id: str) -> None:
     """Fetch missing files, continuing any partial ones. Raises if something goes wrong."""
     catalog.folder(model_id).mkdir(parents=True, exist_ok=True)
     files = catalog.files(model_id)
@@ -43,7 +44,7 @@ def download(model_id):
                     _fetch(client, model_id, path, size, sha256)
 
 
-def _fetch(client, model_id, path, size, expected):
+def _fetch(client: httpx.Client, model_id: str, path: str, size: int, expected: str) -> None:
     target, part = catalog.local(model_id, path), catalog.partial(model_id, path)
     url = catalog.MODELS[model_id]["url"] + path
     have = catalog.size(part)
@@ -71,7 +72,7 @@ def _fetch(client, model_id, path, size, expected):
     log.info("Downloaded %s", target.name)
 
 
-def start(model_id):
+def start(model_id: str) -> None:
     """Download in the background. Does nothing if this model is already here or on its way."""
     catalog.check(model_id)
     with _lock:
@@ -84,12 +85,12 @@ def start(model_id):
     threading.Thread(target=_run, args=(model_id,), daemon=True).start()
 
 
-def cancel():
+def cancel() -> None:
     """Stop the current download. The partial file is kept so it can continue later."""
     _cancel.set()
 
 
-def _run(model_id):
+def _run(model_id: str) -> None:
     log.info("Download started: %s", model_id)
     error = None
     try:
@@ -103,7 +104,7 @@ def _run(model_id):
     _state.update(downloading=None, error=error)
 
 
-def delete(model_id):
+def delete(model_id: str) -> None:
     catalog.check(model_id)
     with _lock:
         if _state["downloading"]:
@@ -114,10 +115,15 @@ def delete(model_id):
     log.info("Model deleted: %s", model_id)
 
 
-def main():
+def main() -> None:
     parser = argparse.ArgumentParser(description="Download a music model.")
-    parser.add_argument("model", nargs="?", choices=list(catalog.MODELS), default=catalog.active(),
-                        help="default: %(default)s")
+    parser.add_argument(
+        "model",
+        nargs="?",
+        choices=list(catalog.MODELS),
+        default=catalog.active(),
+        help="default: %(default)s",
+    )
     model_id = parser.parse_args().model
     model = catalog.MODELS[model_id]
     name = model["name"]
@@ -129,8 +135,11 @@ def main():
     print(f"Downloading {name}")
     start(model_id)
     while _state["downloading"]:
-        print(f"\r{catalog.downloaded_bytes(model_id) / 1e6:.0f} of {total / 1e6:.0f} MB",
-              end="", flush=True)
+        print(
+            f"\r{catalog.downloaded_bytes(model_id) / 1e6:.0f} of {total / 1e6:.0f} MB",
+            end="",
+            flush=True,
+        )
         time.sleep(0.5)
     print()
     if _state["error"]:

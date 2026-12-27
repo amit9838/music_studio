@@ -1,0 +1,77 @@
+"""Points the app at a temporary folder before it is imported, and fakes the models."""
+
+import os
+import tempfile
+from pathlib import Path
+
+_TEMP = tempfile.TemporaryDirectory()
+_config = Path(_TEMP.name) / "config.toml"
+_config.write_text(f'[paths]\nmodels = "{_TEMP.name}/models"\ndata = "{_TEMP.name}/data"\n')
+os.environ["MUSIC_STUDIO_CONFIG"] = str(_config)
+
+import numpy as np  # noqa: E402
+import pytest  # noqa: E402
+from fastapi.testclient import TestClient  # noqa: E402
+
+from server import library  # noqa: E402
+from server.config import DATA_DIR, MODELS_DIR  # noqa: E402
+from server.jobs import queue  # noqa: E402
+from server.model import catalog, engine  # noqa: E402
+from server.web.app import app  # noqa: E402
+from server.web.mcp_endpoint import McpSwitch  # noqa: E402
+
+assert str(DATA_DIR).startswith(_TEMP.name), "tests must never touch real data"
+
+
+class FakeModel:
+    sample_rate = 32_000
+
+    def generate(self, prompt, seconds=10, seed=0, guidance=3, temperature=1, progress=None):
+        if "explode" in prompt:
+            raise RuntimeError("boom")
+        for step in range(5):
+            progress((step + 1) / 5)
+            if "slow" in prompt:
+                import time
+
+                time.sleep(0.1)
+        return np.full(int(seconds * self.sample_rate), 2.0, dtype=np.float32)
+
+    def close(self):
+        pass
+
+
+def install(model_id):
+    """Create empty files of the right size, so the model counts as downloaded."""
+    catalog.folder(model_id).mkdir(parents=True, exist_ok=True)
+    for path, (size, _) in catalog.files(model_id).items():
+        with open(catalog.local(model_id, path), "wb") as file:
+            file.truncate(size)
+
+
+@pytest.fixture(autouse=True)
+def clean(monkeypatch):
+    monkeypatch.setattr(engine, "load", lambda model_id: FakeModel())
+    yield
+    for job in list(queue.jobs.values()):
+        queue.cancel(job["id"])
+        queue.wait(job["id"], 5)
+    queue.jobs.clear()
+    for track in library.list_tracks():
+        library.delete_track(track["id"])
+    for file in MODELS_DIR.rglob("*"):
+        if file.is_file():
+            file.unlink()
+    (DATA_DIR / "active_model").unlink(missing_ok=True)
+    McpSwitch.enabled = False
+
+
+@pytest.fixture
+def ready():
+    install("small-8bit")
+
+
+@pytest.fixture(scope="session")
+def client():
+    with TestClient(app, base_url="http://127.0.0.1:8000") as test_client:
+        yield test_client

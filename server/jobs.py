@@ -1,11 +1,15 @@
 """The generation queue shared by the web UI and MCP server."""
+
 import fcntl
 import random
 import re
 import threading
 import time
 import uuid
+from collections.abc import Iterator
+from contextlib import contextmanager
 from queue import Empty, Queue
+from typing import Any
 
 import numpy as np
 import soundfile as sf
@@ -15,145 +19,188 @@ from .config import AUDIO_DIR, DATA_DIR, GEN, ROOT
 from .logs import log
 from .model import catalog, engine
 
+MAX_PROMPT = 500
+MAX_SEED = 2**31 - 1
+UNFINISHED = ("queued", "running")
+
+Job = dict[str, Any]
+
 
 class Cancelled(Exception):
-    pass
+    """The user cancelled this job."""
+
+
+def _check_range(name: str, value: float, low: float, high: float) -> None:
+    if not low <= value <= high:
+        raise ValueError(f"{name} must be between {low:.10g} and {high:.10g}")
 
 
 class JobQueue:
     """Runs one generation at a time on a background thread."""
 
-    def __init__(self):
-        self.jobs = {}
-        self.loaded = None  # id of the model in memory
-        self._events = {}
-        self._pending = Queue()
+    def __init__(self) -> None:
+        self.jobs: dict[str, Job] = {}
+        self.loaded: str | None = None  # id of the model in memory
+        self._model: engine.Model | None = None
+        self._events: dict[str, threading.Event] = {}
+        self._pending: Queue[Job | None] = Queue()
         self._start_lock = threading.Lock()
-        self._thread = None
+        self._thread: threading.Thread | None = None
 
-    def submit(self, prompt, seconds=None, seed=None, guidance=None, temperature=None):
+    def submit(
+        self,
+        prompt: str,
+        seconds: float | None = None,
+        seed: int | None = None,
+        guidance: float | None = None,
+        temperature: float | None = None,
+    ) -> Job:
+        """Queue a clip. Raises ValueError if a setting is out of range or no model is ready."""
         prompt = prompt.strip()
-        seconds = GEN["default_seconds"] if seconds is None else seconds
-        guidance = GEN["guidance"] if guidance is None else guidance
-        temperature = GEN["temperature"] if temperature is None else temperature
-        if not prompt or len(prompt) > 500:
-            raise ValueError("prompt must be 1 to 500 characters")
-        if not 1 <= seconds <= GEN["max_seconds"]:
-            raise ValueError(f"seconds must be between 1 and {GEN['max_seconds']}")
-        if seed is not None and not 0 <= seed < 2**31:
-            raise ValueError("seed must be between 0 and 2147483647")
-        if not 1 <= guidance <= 10:
-            raise ValueError("guidance must be between 1 and 10")
-        if not 0.1 <= temperature <= 2:
-            raise ValueError("temperature must be between 0.1 and 2")
+        seconds = GEN.default_seconds if seconds is None else seconds
+        seed = random.randrange(MAX_SEED + 1) if seed is None else seed
+        guidance = GEN.guidance if guidance is None else guidance
+        temperature = GEN.temperature if temperature is None else temperature
+        if not 1 <= len(prompt) <= MAX_PROMPT:
+            raise ValueError(f"prompt must be 1 to {MAX_PROMPT} characters")
+        _check_range("seconds", seconds, 1, GEN.max_seconds)
+        _check_range("seed", seed, 0, MAX_SEED)
+        _check_range("guidance", guidance, 1, 10)
+        _check_range("temperature", temperature, 0.1, 2)
         model_id = catalog.active()
         if catalog.problem(model_id):
-            raise ValueError("No music model is ready. Use the Models page in the web UI, or run: "
-                             f"cd '{ROOT}' && .venv/bin/python download_model.py")
-        job = {"id": uuid.uuid4().hex[:8], "status": "queued", "progress": 0,
-               "prompt": prompt, "seconds": seconds,
-               "seed": random.randrange(2**31) if seed is None else seed,
-               "guidance": guidance, "temperature": temperature,
-               "model": model_id, "created": time.time()}
+            raise ValueError(
+                "No music model is ready. Use the Models page in the web UI, or run: "
+                f"cd '{ROOT}' && .venv/bin/python download_model.py"
+            )
+        job = {
+            "id": uuid.uuid4().hex[:8],
+            "status": "queued",
+            "progress": 0,
+            "prompt": prompt,
+            "seconds": seconds,
+            "seed": seed,
+            "guidance": guidance,
+            "temperature": temperature,
+            "model": model_id,
+            "created": time.time(),
+        }
         self.jobs[job["id"]] = job
         self._events[job["id"]] = threading.Event()
         self._pending.put(job)
-        log.info("%s queued: %gs, %s, seed %s, %r", job["id"], seconds, model_id, job["seed"], prompt)
+        log.info("%s queued: %gs, %s, seed %s, %r", job["id"], seconds, model_id, seed, prompt)
         with self._start_lock:
             if self._thread is None:
                 self._thread = threading.Thread(target=self._work, daemon=True)
                 self._thread.start()
         return job
 
-    def wait(self, job_id, timeout):
+    def wait(self, job_id: str, timeout: float) -> Job:
         self._events[job_id].wait(timeout)
         return self.jobs[job_id]
 
-    def cancel(self, job_id):
+    def cancel(self, job_id: str) -> bool:
         job = self.jobs.get(job_id)
-        if not job or job["status"] not in ("queued", "running"):
+        if not job or job["status"] not in UNFINISHED:
             return False
         job["cancel"] = True
         return True
 
-    def uses(self, model_id):
+    def uses(self, model_id: str) -> bool:
         """Whether an unfinished job needs this model."""
-        return any(j["model"] == model_id and j["status"] in ("queued", "running")
-                   for j in list(self.jobs.values()))
+        return any(
+            j["model"] == model_id and j["status"] in UNFINISHED for j in list(self.jobs.values())
+        )
 
-    def unload(self):
+    def unload(self) -> None:
         """Free the model's memory now instead of waiting for the idle timeout."""
         if any(self.uses(m) for m in catalog.MODELS):
             raise ValueError("A clip is being made. Try again when it finishes.")
         if self.loaded:
             self._pending.put(None)
 
-    def _work(self):
-        model = None
+    def _work(self) -> None:
         while True:
             try:
-                job = self._pending.get(timeout=GEN["idle_unload_seconds"] if model else None)
+                job = self._pending.get(timeout=GEN.idle_unload_seconds if self._model else None)
             except Empty:
                 job = None
             if job is None:  # idle for a while, or asked to unload
-                if model:
-                    model.close()
-                    log.info("Model unloaded: %s", self.loaded)
-                model = self.loaded = None
-                continue
-            try:
+                self._release_model()
+            else:
+                self._run(job)
+
+    def _run(self, job: Job) -> None:
+        try:
+            with self._turn(job):
+                job["status"] = "running"
+                self._load_model(job["model"])
+                self._generate(job)
+            job["status"] = "done"
+            log.info("%s done in %ss: %s", job["id"], job["took_seconds"], job["file"])
+        except Cancelled:
+            job["status"] = "cancelled"
+            log.info("%s cancelled", job["id"])
+        except Exception as exc:
+            job.update(status="failed", error=f"{type(exc).__name__}: {exc}")
+            log.exception("%s failed", job["id"])
+        finally:
+            self._events[job["id"]].set()
+
+    @contextmanager
+    def _turn(self, job: Job) -> Iterator[None]:
+        """Wait until no other process is generating: the web UI and MCP server take turns."""
+        with open(DATA_DIR / ".generate.lock", "w") as lock:
+            while True:
                 self._check(job)
-                # The web UI and MCP server are separate processes: take turns on the CPU.
-                with open(DATA_DIR / ".generate.lock", "w") as lock:
-                    while True:
-                        try:
-                            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-                            break
-                        except BlockingIOError:
-                            self._check(job)
-                            time.sleep(0.5)
-                    job["status"] = "running"
-                    if self.loaded != job["model"]:
-                        if model:  # free the old model before loading another
-                            model.close()
-                        model = self.loaded = None
-                        started = time.monotonic()
-                        model = engine.load(job["model"])
-                        self.loaded = job["model"]
-                        log.info("Model loaded in %.1fs: %s", time.monotonic() - started, self.loaded)
-                    self._generate(model, job)
-                job["status"] = "done"
-                log.info("%s done in %ss: %s", job["id"], job["took_seconds"], job["file"])
-            except Cancelled:
-                job["status"] = "cancelled"
-                log.info("%s cancelled", job["id"])
-            except Exception as exc:
-                job.update(status="failed", error=f"{type(exc).__name__}: {exc}")
-                log.exception("%s failed", job["id"])
-            finally:
-                self._events[job["id"]].set()
+                try:
+                    fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    break
+                except BlockingIOError:
+                    time.sleep(0.5)
+            yield
+
+    def _load_model(self, model_id: str) -> None:
+        if self.loaded == model_id:
+            return
+        self._release_model()  # free the old model before loading another
+        started = time.monotonic()
+        self._model = engine.load(model_id)
+        self.loaded = model_id
+        log.info("Model loaded in %.1fs: %s", time.monotonic() - started, model_id)
+
+    def _release_model(self) -> None:
+        if self._model:
+            self._model.close()
+            log.info("Model unloaded: %s", self.loaded)
+        self._model = self.loaded = None
 
     @staticmethod
-    def _check(job):
+    def _check(job: Job) -> None:
         if job.get("cancel"):
             raise Cancelled
 
-    def _generate(self, model, job):
-        def progress(fraction):
+    def _generate(self, job: Job) -> None:
+        def progress(fraction: float) -> None:
             self._check(job)
             job["progress"] = round(fraction * 100)
 
         started = time.monotonic()
-        audio = model.generate(job["prompt"], job["seconds"], seed=job["seed"],
-                               guidance=job["guidance"], temperature=job["temperature"],
-                               progress=progress)
+        audio = self._model.generate(
+            job["prompt"],
+            job["seconds"],
+            seed=job["seed"],
+            guidance=job["guidance"],
+            temperature=job["temperature"],
+            progress=progress,
+        )
         peak = float(np.abs(audio).max())
         if peak > 0.99:
             audio = audio * (0.99 / peak)
         slug = re.sub(r"[^a-z0-9]+", "-", job["prompt"].lower())[:40].strip("-") or "music"
         job["file"] = f"{slug}-{job['id']}.wav"
         job["path"] = str(AUDIO_DIR / job["file"])
-        sf.write(job["path"], audio, model.sample_rate)
+        sf.write(job["path"], audio, self._model.sample_rate)
         job["took_seconds"] = round(time.monotonic() - started, 1)
         library.add_track(job)
 

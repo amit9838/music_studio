@@ -1,0 +1,43 @@
+[project]
+name = "music-studio"
+version = "0.1.0"
+description = "Local text-to-music generation with a web UI and an MCP server"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "fastapi>=0.168.5",
+    "httpx>=0.29",
+    "mcp>=1.30,<2",
+    "numpy>=2.4",
+    "onnxruntime>=1.32",
+    "psutil>=7.2",
+    "pydantic>=2.14",
+    "soundfile>=0.14",
+    "tokenizers>=1.0,<2",
+    "uvicorn>=0.58",
+]
+
+[project.optional-dependencies]
+# Magenta RealTime 2 (Apple Silicon only). The model file only loads in the
+# mlx version that made it, so that version is fixed.
+magenta = [
+    "ai-edge-litert>=2.5",
+    "mlx==0.32.1",
+    "sentencepiece>=0.2.3",
+]
+
+[dependency-groups]
+dev = ["pytest>=8", "ruff>=0.14"]
+
+[tool.uv]
+package = false  # an app to run from this folder, not a library
+
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM", "RUF"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]

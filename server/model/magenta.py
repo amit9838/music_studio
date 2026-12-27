@@ -3,7 +3,10 @@
 Follows the text and .mlxfn inference steps of Google's magenta-rt library
 (Apache 2.0, github.com/magenta/magenta-realtime) without its other dependencies.
 """
+
 import re
+from collections.abc import Callable
+from pathlib import Path
 
 import mlx.core as mx
 import numpy as np
@@ -21,20 +24,29 @@ TOP_K = 40
 class Magenta:
     sample_rate = 48_000
 
-    def __init__(self, folder):
+    def __init__(self, folder: Path) -> None:
         self.folder = folder
         self.step = mx.import_function(str(folder / "mrt2_small.mlxfn"))
         state = mx.load(str(folder / "mrt2_small_state.safetensors"))
         self.state = [state[f"state_{i}"] for i in range(len(state))]
         # The random key is the only two-number unsigned state array.
-        self.key_index = next(i for i, s in enumerate(self.state)
-                              if s.shape == (1, 2) and s.dtype == mx.uint32)
+        self.key_index = next(
+            i for i, s in enumerate(self.state) if s.shape == (1, 2) and s.dtype == mx.uint32
+        )
 
-    def close(self):
+    def close(self) -> None:
         self.step = self.state = None
         mx.clear_cache()
 
-    def generate(self, prompt, seconds=10, seed=0, guidance=3.0, temperature=1.0, progress=None):
+    def generate(
+        self,
+        prompt: str,
+        seconds: float = 10,
+        seed: int = 0,
+        guidance: float = 3.0,
+        temperature: float = 1.0,
+        progress: Callable[[float], None] | None = None,
+    ) -> np.ndarray:
         """Return stereo float32 audio, shaped (samples, 2)."""
         tokens = self._style(prompt, seed) + [UNSPECIFIED] * NOTE_TOKENS + [drums_wanted(prompt)]
         inputs = [
@@ -59,12 +71,12 @@ class Magenta:
                 progress((frame + 1) / frames)
         return np.concatenate(audio, axis=-1).T.astype(np.float32) / 32768
 
-    def _style(self, prompt, seed):
+    def _style(self, prompt: str, seed: int) -> list[int]:
         """Turn the prompt into style tokens. These models are loaded only while needed."""
         words = sentencepiece.SentencePieceProcessor(model_file=str(self.folder / "spm.model"))
-        ids = [1] + words.EncodeAsIds(prompt.lower())[:MAX_TEXT - 1]
+        ids = [1, *words.EncodeAsIds(prompt.lower())[: MAX_TEXT - 1]]
         padding = np.ones(MAX_TEXT, dtype=np.float32)
-        padding[:len(ids)] = 0
+        padding[: len(ids)] = 0
         ids = np.array(ids + [0] * (MAX_TEXT - len(ids)), dtype=np.int32)
 
         encoder = self._interpreter("text_encoder.tflite")
@@ -81,13 +93,13 @@ class Magenta:
         tokens = _run(quantizer, {quantizer.get_input_details()[0]["index"]: style})
         return [int(t) for t in tokens[:STYLE_TOKENS]]
 
-    def _interpreter(self, name):
+    def _interpreter(self, name: str) -> Interpreter:
         interpreter = Interpreter(model_path=str(self.folder / name))
         interpreter.allocate_tensors()
         return interpreter
 
 
-def _run(interpreter, inputs):
+def _run(interpreter: Interpreter, inputs: dict[int, np.ndarray]) -> np.ndarray:
     shapes = {d["index"]: d["shape"] for d in interpreter.get_input_details()}
     for index, value in inputs.items():
         interpreter.set_tensor(index, value.reshape(shapes[index]))
@@ -95,11 +107,13 @@ def _run(interpreter, inputs):
     return interpreter.get_tensor(interpreter.get_output_details()[0]["index"]).flatten()
 
 
-def drums_wanted(prompt):
+def drums_wanted(prompt: str) -> int:
     """1 to play drums, 0 for none, or -1 to let the model decide."""
     text = prompt.lower()
     if re.search(r"\b(no|without|zero)\s+(any\s+)?(drums?|beats?|percussion)\b|\bdrumless\b", text):
         return 0
-    if re.search(r"\b(drums?|drumming|beats?|percussion|breakbeat|808|909|kick|snare|hi-?hats?)\b", text):
+    if re.search(
+        r"\b(drums?|drumming|beats?|percussion|breakbeat|808|909|kick|snare|hi-?hats?)\b", text
+    ):
         return 1
     return UNSPECIFIED

@@ -1,15 +1,21 @@
 """The models on offer: files, skills and licences, and which one is in use."""
+
 import importlib
 import importlib.util
+from collections.abc import Iterable
+from pathlib import Path
+from typing import Any
 
 from ..config import DATA_DIR, MODELS_DIR
 
-# Versions are pinned, so every install gets the same files. files: path: (bytes, sha256)
+Files = dict[str, tuple[int, str]]  # path: (bytes, sha256)
+
+# Versions are pinned, so every install gets the same files.
 _MUSICGEN = {
     "engine": "musicgen",
     "folder": "musicgen-small",
     "url": "https://huggingface.co/Xenova/musicgen-small/resolve/"
-           "6a8096dabfff72909ef5eae41461408e29ae20fd/",
+    "6a8096dabfff72909ef5eae41461408e29ae20fd/",
     "output": "mono 32 kHz WAV",
     "license": {
         "name": "CC BY-NC 4.0",
@@ -20,127 +26,163 @@ _MUSICGEN = {
     "libraries": {},
 }
 _MUSICGEN_SHARED = {
-    "tokenizer.json":
-        (2422191, "a45ba2af379e1d559dbbdf176bb6a338945019534a20e15e07d22bbd0a7544b3"),
-    "onnx/encodec_decode_quantized.onnx":
-        (59878565, "1b2a729fd329ad5390f209234c697f56c8d8f03ee6c273959b7adbccd2d4ac66"),
-    "onnx/text_encoder_quantized.onnx":
-        (110443015, "336afda84d24205409f20e71da691e5c21585e32aa86e3e38d73543ac6d481fc"),
+    "tokenizer.json": (2422191, "a45ba2af379e1d559dbbdf176bb6a338945019534a20e15e07d22bbd0a7544b3"),
+    "onnx/encodec_decode_quantized.onnx": (
+        59878565,
+        "1b2a729fd329ad5390f209234c697f56c8d8f03ee6c273959b7adbccd2d4ac66",
+    ),
+    "onnx/text_encoder_quantized.onnx": (
+        110443015,
+        "336afda84d24205409f20e71da691e5c21585e32aa86e3e38d73543ac6d481fc",
+    ),
 }
 DEFAULT = "small-8bit"
-MODELS = {
-    "small-8bit": _MUSICGEN | {
+MODELS: dict[str, dict[str, Any]] = {
+    "small-8bit": _MUSICGEN
+    | {
         "name": "MusicGen Small 8-bit",
         "about": "The standard choice. Runs on the processor.",
         "skills": ["Short instrumental clips", "Melodies and mixed genres", "Descriptive prompts"],
         "decoder": "decoder_model_merged_quantized.onnx",
-        "files": _MUSICGEN_SHARED | {
-            "onnx/decoder_model_merged_quantized.onnx":
-                (428422300, "9dade5431ef5f3690cde7449d8e881b2d596d1ee5c6472752787d7d470d67091"),
+        "files": _MUSICGEN_SHARED
+        | {
+            "onnx/decoder_model_merged_quantized.onnx": (
+                428422300,
+                "9dade5431ef5f3690cde7449d8e881b2d596d1ee5c6472752787d7d470d67091",
+            ),
         },
     },
-    "small-4bit": _MUSICGEN | {
+    "small-4bit": _MUSICGEN
+    | {
         "name": "MusicGen Small 4-bit",
-        "about": "A smaller download with stronger compression. Clips may sound different or rougher.",
+        "about": "Smaller download, stronger compression. Clips may sound different or rougher.",
         "skills": ["Short instrumental clips", "Melodies and mixed genres", "Descriptive prompts"],
         "decoder": "decoder_model_merged_q4.onnx",
-        "files": _MUSICGEN_SHARED | {
-            "onnx/decoder_model_merged_q4.onnx":
-                (302373739, "78915f801eb40fb323fa2362ffc97bdf05099eaf21b14f5441e13813ef5eef38"),
+        "files": _MUSICGEN_SHARED
+        | {
+            "onnx/decoder_model_merged_q4.onnx": (
+                302373739,
+                "78915f801eb40fb323fa2362ffc97bdf05099eaf21b14f5441e13813ef5eef38",
+            ),
         },
     },
     "magenta-small": {
         "name": "Magenta RealTime 2 Small",
-        "about": "Google's model for beats and grooves. Runs on the Mac's graphics chip (Apple Silicon only).",
-        "skills": ["Beats, with drums switched on or off by your prompt", "Loops and grooves",
-                   "Short style prompts such as \"disco funk\"", "Stereo sound"],
+        "about": "Google's model for beats and grooves. Needs an Apple Silicon Mac.",
+        "skills": [
+            "Beats, with drums switched on or off by your prompt",
+            "Loops and grooves",
+            'Short style prompts such as "disco funk"',
+            "Stereo sound",
+        ],
         "engine": "magenta",
         "folder": "magenta-realtime-2-small",
         "url": "https://huggingface.co/google/magenta-realtime-2/resolve/"
-               "696c73aabc7e667da01503ed99fa93be70a3b97e/",
+        "696c73aabc7e667da01503ed99fa93be70a3b97e/",
         "output": "stereo 48 kHz WAV",
         "license": {
             "name": "CC BY 4.0",
             "url": "https://huggingface.co/google/magenta-realtime-2#terms-of-use",
             "commercial": True,
             "note": "Commercial use allowed. Google claims no rights in your clips, "
-                    "but they must not infringe other people's rights.",
+            "but they must not infringe other people's rights.",
         },
         # module: needed to run this model
-        "libraries": {"mlx": "mlx", "ai_edge_litert": "ai-edge-litert", "sentencepiece": "sentencepiece"},
-        "install": "uv pip install -r requirements-magenta.txt",
+        "libraries": {
+            "mlx": "mlx",
+            "ai_edge_litert": "ai-edge-litert",
+            "sentencepiece": "sentencepiece",
+        },
+        "install": "uv sync --extra magenta",
         "files": {
-            "models/mrt2_small/mrt2_small_state.safetensors":
-                (8677122, "2f159cf033176b2cccc7a8c25057ffcc72734463da3c01fe76748a515fcd46a1"),
-            "resources/musiccoca/spm.model":
-                (517448, "ff325a99b61ba5726cf6437cde6eefbb633dbaa363a684f7a97ed99b55202cca"),
-            "resources/musiccoca/pretrained_vector_quantizer.tflite":
-                (72422108, "7a8a19e2119ad405818eae84a331a970f1a582b3389d4bfd27814f75b455a444"),
-            "resources/musiccoca/mapper.tflite":
-                (86166664, "2f9743cc8f121a588b69c7f4d79a2a4111ce81864cbde8830054cd5e97f3d717"),
-            "resources/musiccoca/text_encoder.tflite":
-                (418674324, "e1222e3418cbe8cc2623939571bae8e9ab6f0d511404b0d83da69f4e6e11b272"),
-            "models/mrt2_small/mrt2_small.mlxfn":
-                (454996538, "72d90625354c621e045e347b18f56889e6881994ec206781213b5ffa71c9bb39"),
+            "models/mrt2_small/mrt2_small_state.safetensors": (
+                8677122,
+                "2f159cf033176b2cccc7a8c25057ffcc72734463da3c01fe76748a515fcd46a1",
+            ),
+            "resources/musiccoca/spm.model": (
+                517448,
+                "ff325a99b61ba5726cf6437cde6eefbb633dbaa363a684f7a97ed99b55202cca",
+            ),
+            "resources/musiccoca/pretrained_vector_quantizer.tflite": (
+                72422108,
+                "7a8a19e2119ad405818eae84a331a970f1a582b3389d4bfd27814f75b455a444",
+            ),
+            "resources/musiccoca/mapper.tflite": (
+                86166664,
+                "2f9743cc8f121a588b69c7f4d79a2a4111ce81864cbde8830054cd5e97f3d717",
+            ),
+            "resources/musiccoca/text_encoder.tflite": (
+                418674324,
+                "e1222e3418cbe8cc2623939571bae8e9ab6f0d511404b0d83da69f4e6e11b272",
+            ),
+            "models/mrt2_small/mrt2_small.mlxfn": (
+                454996538,
+                "72d90625354c621e045e347b18f56889e6881994ec206781213b5ffa71c9bb39",
+            ),
         },
     },
 }
 _ACTIVE_FILE = DATA_DIR / "active_model"
 
 
-def check(model_id):
+def check(model_id: str) -> None:
     if model_id not in MODELS:
         raise ValueError(f"Unknown model {model_id!r}. Choose from: {', '.join(MODELS)}")
 
 
-def files(model_id):
+def files(model_id: str) -> Files:
     return MODELS[model_id]["files"]
 
 
-def folder(model_id):
+def folder(model_id: str) -> Path:
     return MODELS_DIR / MODELS[model_id]["folder"]
 
 
-def local(model_id, path):
+def local(model_id: str, path: str) -> Path:
     return folder(model_id) / path.rsplit("/", 1)[-1]
 
 
-def partial(model_id, path):
+def partial(model_id: str, path: str) -> Path:
     file = local(model_id, path)
     return file.with_name(file.name + ".part")
 
 
-def size(file):
+def size(file: Path) -> int:
     try:
         return file.stat().st_size
     except FileNotFoundError:
         return 0
 
 
-def has(model_id, path):
+def has(model_id: str, path: str) -> bool:
     return size(local(model_id, path)) == files(model_id)[path][0]
 
 
-def installed(model_id):
+def installed(model_id: str) -> bool:
     return all(has(model_id, path) for path in files(model_id))
 
 
-def missing_libraries(model_id):
+def missing_libraries(model_id: str) -> list[str]:
     importlib.invalidate_caches()
-    return [package for module, package in MODELS[model_id]["libraries"].items()
-            if importlib.util.find_spec(module) is None]
+    return [
+        package
+        for module, package in MODELS[model_id]["libraries"].items()
+        if importlib.util.find_spec(module) is None
+    ]
 
 
-def problem(model_id):
+def problem(model_id: str) -> str | None:
     """Why this model cannot be used yet, or None if it is ready."""
     if not installed(model_id):
         return f"{MODELS[model_id]['name']} is not downloaded"
     if missing_libraries(model_id):
-        return f"{MODELS[model_id]['name']} needs extra libraries. Run: {MODELS[model_id]['install']}"
+        return (
+            f"{MODELS[model_id]['name']} needs extra libraries. Run: {MODELS[model_id]['install']}"
+        )
     return None
 
 
-def active():
+def active() -> str:
     """The chosen model, or another ready one if the chosen one cannot be used."""
     try:
         chosen = _ACTIVE_FILE.read_text().strip()
@@ -151,31 +193,34 @@ def active():
     return next((m for m in (chosen, *MODELS) if not problem(m)), chosen)
 
 
-def set_active(model_id):
+def set_active(model_id: str) -> None:
     check(model_id)
     if reason := problem(model_id):
         raise ValueError(reason)
     _ACTIVE_FILE.write_text(model_id)
 
 
-def forget(model_id):
+def forget(model_id: str) -> None:
     """Go back to the default choice if this model was the chosen one."""
     if _ACTIVE_FILE.exists() and _ACTIVE_FILE.read_text().strip() == model_id:
         _ACTIVE_FILE.unlink()
 
 
-def downloaded_bytes(model_id):
-    return sum(expected if has(model_id, path) else min(size(partial(model_id, path)), expected)
-               for path, (expected, _) in files(model_id).items())
+def downloaded_bytes(model_id: str) -> int:
+    return sum(
+        expected if has(model_id, path) else min(size(partial(model_id, path)), expected)
+        for path, (expected, _) in files(model_id).items()
+    )
 
 
-def total_bytes(model_id):
+def total_bytes(model_id: str) -> int:
     return sum(expected for expected, _ in files(model_id).values())
 
 
-def removable(model_id):
+def removable(model_id: str) -> list[Path]:
     """Local files to delete with this model, keeping any that another model needs."""
-    def on_disk(m, paths):
+
+    def on_disk(m: str, paths: Iterable[str]) -> list[Path]:
         return [f for path in paths for f in (local(m, path), partial(m, path)) if f.exists()]
 
     siblings = [m for m in MODELS if m != model_id and folder(m) == folder(model_id)]
@@ -190,6 +235,8 @@ def removable(model_id):
     return on_disk(model_id, files(model_id).keys() - needed)
 
 
-def describe(model_id):
+def describe(model_id: str) -> dict:
     model = MODELS[model_id]
-    return {"id": model_id} | {k: model[k] for k in ("name", "about", "skills", "license", "output")}
+    return {"id": model_id} | {
+        k: model[k] for k in ("name", "about", "skills", "license", "output")
+    }

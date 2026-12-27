@@ -1,7 +1,9 @@
-"""MCP server: generate short instrumental clips locally with MusicGen Small.
+"""MCP server: generate short instrumental clips locally.
 
-Claude can start it itself through mcp_server.py (stdio), or app.py can serve the same tools at /mcp.
+Claude can start it through the top-level mcp_server.py (stdio), or app.py can
+serve the same tools at /mcp.
 """
+
 import asyncio
 
 from mcp.server.fastmcp import FastMCP
@@ -17,7 +19,7 @@ WAIT_SECONDS = 45  # reply before typical MCP client timeouts
 mcp = FastMCP("musicgen")
 
 
-async def _wait(job_id):
+async def _wait(job_id: str) -> dict:
     job = dict(await asyncio.to_thread(queue.wait, job_id, WAIT_SECONDS))
     if job["status"] in ("queued", "running"):
         job["next"] = "Not finished yet. Call check_music with this id."
@@ -25,7 +27,9 @@ async def _wait(job_id):
 
 
 @mcp.tool()
-async def generate_music(prompt: str, seconds: float | None = None, seed: int | None = None) -> dict:
+async def generate_music(
+    prompt: str, seconds: float | None = None, seed: int | None = None
+) -> dict:
     """Generate an instrumental music clip from an English text description.
 
     Cannot produce vocals or lyrics. Prompts work best when they name the genre,
@@ -60,8 +64,10 @@ def list_models() -> list[dict]:
     downloads and switches models on the Models page of the web UI.
     """
     active = catalog.active()
-    return [catalog.describe(m) | {"ready": not catalog.problem(m), "in_use": m == active}
-            for m in catalog.MODELS]
+    return [
+        catalog.describe(m) | {"ready": not catalog.problem(m), "in_use": m == active}
+        for m in catalog.MODELS
+    ]
 
 
 @mcp.tool()
@@ -70,7 +76,7 @@ def list_music() -> list[dict]:
     return library.list_tracks()
 
 
-def main():
+def main() -> None:
     setup_logging("mcp")
     log.info("MCP server started by a client (stdio)")
     mcp.run()

@@ -37,24 +37,35 @@ also applies to Claude. To download from a terminal:
 
 Magenta RealTime 2 needs an Apple Silicon Mac and extra libraries:
 
-    uv pip install -r requirements-magenta.txt
+    uv sync --extra magenta
 
 The licence covers clips made with that model, so check which model made a track.
 
 ## Install from scratch
 
-    uv venv --python 3.11 .venv
-    uv pip install -r requirements.txt
+Needs [uv](https://docs.astral.sh/uv/).
+
+    uv sync                    # add --extra magenta for Magenta RealTime 2
     .venv/bin/python download_model.py
 
-The last step downloads the model (about 600 MB). You can also skip it and press
-Download in the web UI. Interrupted downloads continue where they stopped.
+The last step downloads the default model (about 600 MB). You can also skip it and
+use the Models page. Interrupted downloads continue where they stopped.
+
+## Development
+
+    uv run --all-extras pytest
+    uv run --all-extras ruff check
+    uv run --all-extras ruff format
+
+Tests use a temporary folder and a fake model, so they need no downloads. Plain
+`uv sync` and `uv run` remove the Magenta libraries, so keep `--all-extras`.
 
 ## Project layout
 
     app.py                 starts the web app
     mcp_server.py          starts the MCP server (Claude runs this)
     download_model.py      downloads the model
+    pyproject.toml         packages and tool settings (exact versions in uv.lock)
     config.toml            port, folders and generation defaults
     prompt_guide.md        text to give other AI models so they can write prompts
     server/
@@ -65,7 +76,7 @@ Download in the web UI. Interrupted downloads continue where they stopped.
       mcp_server.py        MCP tools
       prompts.py           fills in the prompt guide
       model/
-        engine.py          picks the code that runs a model
+        engine.py          loads a model with the code that runs it
         musicgen.py        runs MusicGen
         magenta.py         runs Magenta RealTime 2
         catalog.py         the models on offer, and which is in use
@@ -76,6 +87,7 @@ Download in the web UI. Interrupted downloads continue where they stopped.
         routes.py          jobs and tracks API
         system.py          dashboard API
         mcp_endpoint.py    MCP over HTTP, with its on/off switch
-        static/index.html  the web page
+        static/            the web page (HTML, CSS and JavaScript)
+    tests/                 automated tests
 
 Not in git: `data/` (your tracks and logs) and `models/` (model files).

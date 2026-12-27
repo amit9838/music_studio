@@ -1,4 +1,5 @@
 """API for the dashboard: settings, status, MCP switch and logs."""
+
 import os
 
 import psutil
@@ -7,7 +8,7 @@ from fastapi.responses import PlainTextResponse
 from pydantic import BaseModel
 
 from .. import library
-from ..config import GEN, MODELS_DIR, ROOT
+from ..config import GEN, MODELS_DIR, ROOT, GenerationConfig
 from ..jobs import queue
 from ..logs import log, read_log
 from ..prompts import prompt_guide
@@ -21,14 +22,14 @@ class McpState(BaseModel):
 
 
 @router.get("/config")
-def config():
+def config() -> GenerationConfig:
     return GEN
 
 
 _process = psutil.Process()
 
 
-def _claude_processes():
+def _claude_processes() -> list[int]:
     """MCP servers that clients started themselves. Each may hold its own model."""
     script = str(ROOT / "mcp_server.py")
     found = []
@@ -39,7 +40,7 @@ def _claude_processes():
 
 
 @router.get("/status")
-def status():
+def status() -> dict:
     tracks = library.list_tracks()
     recent = tracks[:20]
     music = sum(t["seconds"] for t in recent)
@@ -52,9 +53,11 @@ def status():
         "app_memory": _process.memory_info().rss,
         "system_memory_free": memory.available,
         "system_memory_total": memory.total,
-        "app_cpu": _process.cpu_percent() / os.cpu_count(),
+        "app_cpu": _process.cpu_percent() / (os.cpu_count() or 1),
         "tracks": len(tracks),
-        "seconds_per_music_second": sum(t["took_seconds"] for t in recent) / music if music else None,
+        "seconds_per_music_second": sum(t["took_seconds"] for t in recent) / music
+        if music
+        else None,
         "mcp_enabled": McpSwitch.enabled,
         "mcp_url": MCP_URL,
         "mcp_command": f"claude mcp add --transport http musicgen-web {MCP_URL}",
@@ -64,7 +67,7 @@ def status():
 
 
 @router.put("/mcp")
-def set_mcp(state: McpState):
+def set_mcp(state: McpState) -> dict:
     if McpSwitch.enabled != state.enabled:
         McpSwitch.enabled = state.enabled
         log.info("MCP server %s", f"started at {MCP_URL}" if state.enabled else "stopped")
@@ -72,10 +75,10 @@ def set_mcp(state: McpState):
 
 
 @router.get("/logs", response_class=PlainTextResponse)
-def logs():
+def logs() -> str:
     return read_log()
 
 
 @router.get("/prompt-guide", response_class=PlainTextResponse)
-def guide():
+def guide() -> str:
     return prompt_guide()

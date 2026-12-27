@@ -7,3 +7,7 @@ models/
 
 # Generated tracks, library and logs
 data/
+
+# Tool caches
+.pytest_cache/
+.ruff_cache/

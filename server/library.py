@@ -1,57 +1,84 @@
 """Saved tracks: details in SQLite, audio as WAV files."""
+
 import sqlite3
-from contextlib import closing
+from collections.abc import Iterator
+from contextlib import closing, contextmanager
+from functools import cache
 from pathlib import Path
+from typing import Any
 
 from .config import AUDIO_DIR, DATA_DIR
 from .logs import log
 
-FIELDS = ("id", "prompt", "seconds", "seed", "guidance", "temperature",
-          "file", "created", "took_seconds", "model")
+FIELDS = (
+    "id",
+    "prompt",
+    "seconds",
+    "seed",
+    "guidance",
+    "temperature",
+    "file",
+    "created",
+    "took_seconds",
+    "model",
+)
 
 
-def _db():
-    db = sqlite3.connect(DATA_DIR / "music.db", timeout=10)
-    db.row_factory = sqlite3.Row
-    return db
+Track = dict[str, Any]
 
 
-with closing(_db()) as _setup, _setup:
-    _setup.execute(
-        "CREATE TABLE IF NOT EXISTS tracks (id TEXT PRIMARY KEY, prompt TEXT, seconds REAL, "
-        "seed INTEGER, guidance REAL, temperature REAL, file TEXT, created REAL, took_seconds REAL)")
-    if "model" not in [column["name"] for column in _setup.execute("PRAGMA table_info(tracks)")]:
-        # Tracks from before models could be chosen were all made with the 8-bit one.
-        _setup.execute("ALTER TABLE tracks ADD COLUMN model TEXT DEFAULT 'small-8bit'")
+@cache
+def _prepare(path: Path) -> None:
+    """Create or upgrade the database, once per process."""
+    with closing(sqlite3.connect(path, timeout=10)) as db, db:
+        db.execute(
+            "CREATE TABLE IF NOT EXISTS tracks (id TEXT PRIMARY KEY, prompt TEXT, seconds REAL, "
+            "seed INTEGER, guidance REAL, temperature REAL, file TEXT, created REAL, "
+            "took_seconds REAL)"
+        )
+        if "model" not in [column[1] for column in db.execute("PRAGMA table_info(tracks)")]:
+            # Tracks from before models could be chosen were all made with the 8-bit one.
+            db.execute("ALTER TABLE tracks ADD COLUMN model TEXT DEFAULT 'small-8bit'")
 
 
-def add_track(track):
-    with closing(_db()) as db, db:
-        db.execute(f"INSERT INTO tracks ({', '.join(FIELDS)}) VALUES ({', '.join('?' * len(FIELDS))})",
-                   [track[f] for f in FIELDS])
+@contextmanager
+def _database() -> Iterator[sqlite3.Connection]:
+    """Open the library, commit on success and always close it."""
+    path = DATA_DIR / "music.db"
+    _prepare(path)
+    with closing(sqlite3.connect(path, timeout=10)) as db, db:
+        db.row_factory = sqlite3.Row
+        yield db
 
 
-def _track(row):
+def _to_track(row: sqlite3.Row) -> Track:
     return dict(row) | {"path": str(AUDIO_DIR / row["file"])}
 
 
-def list_tracks():
-    with closing(_db()) as db:
-        return [_track(r) for r in db.execute("SELECT * FROM tracks ORDER BY created DESC")]
+def add_track(track: Track) -> None:
+    columns = ", ".join(FIELDS)
+    marks = ", ".join("?" * len(FIELDS))
+    with _database() as db:
+        db.execute(f"INSERT INTO tracks ({columns}) VALUES ({marks})", [track[f] for f in FIELDS])
 
 
-def get_track(track_id):
-    with closing(_db()) as db:
+def list_tracks() -> list[Track]:
+    with _database() as db:
+        return [_to_track(r) for r in db.execute("SELECT * FROM tracks ORDER BY created DESC")]
+
+
+def get_track(track_id: str) -> Track | None:
+    with _database() as db:
         row = db.execute("SELECT * FROM tracks WHERE id = ?", (track_id,)).fetchone()
-    return _track(row) if row else None
+    return _to_track(row) if row else None
 
 
-def delete_track(track_id):
+def delete_track(track_id: str) -> bool:
     track = get_track(track_id)
     if not track:
         return False
     Path(track["path"]).unlink(missing_ok=True)
-    with closing(_db()) as db, db:
+    with _database() as db:
         db.execute("DELETE FROM tracks WHERE id = ?", (track_id,))
     log.info("%s deleted", track_id)
     return True
