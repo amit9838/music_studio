@@ -25,14 +25,13 @@ def _attempt(action, *args):
 def models():
     active = catalog.active()
     return download.state() | {"active": active, "loaded": queue.loaded, "models": [{
-        "id": model_id,
-        "name": model["name"],
-        "about": model["about"],
-        "total": sum(size for size, _ in catalog.files(model_id).values()),
+        **catalog.describe(model_id),
+        "total": catalog.total_bytes(model_id),
         "done": catalog.downloaded_bytes(model_id),
         "installed": catalog.installed(model_id),
+        "install": catalog.MODELS[model_id]["install"] if catalog.missing_libraries(model_id) else None,
         "frees": sum(catalog.size(f) for f in catalog.removable(model_id)),
-    } for model_id, model in catalog.MODELS.items()]}
+    } for model_id in catalog.MODELS]}
 
 
 @router.put("/active")

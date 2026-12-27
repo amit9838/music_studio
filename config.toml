@@ -8,7 +8,7 @@ start_mcp = false    # true starts the MCP endpoint (/mcp) with the web app
 
 [paths]
 # Relative paths start from this folder.
-model = "models/musicgen-small"
+models = "models"    # one folder per model
 data = "data"        # music.db (track details) and audio/ (WAV files)
 
 [generation]

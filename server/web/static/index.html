@@ -38,6 +38,7 @@ button:hover,.link:hover{text-decoration:underline}
 .item{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px;margin-bottom:12px}
 .item p{margin:0 0 4px;overflow-wrap:anywhere}.item audio{width:100%;margin-top:10px}
 .item progress{width:100%;margin-top:10px;accent-color:var(--accent)}
+.item ul{margin:10px 0;padding-left:20px}code{font:13px ui-monospace,Menlo,monospace}
 .actions{display:flex;gap:18px;margin-top:6px}.bad{color:var(--bad)}
 @media(max-width:760px){main{grid-template-columns:1fr;gap:28px}}
 </style>
@@ -147,7 +148,7 @@ function jobCard(j) {
 function trackCard(t) {
   const url = '/api/tracks/' + t.id + '/audio';
   return el('div', {className: 'item'}, el('p', {textContent: t.prompt}),
-    el('div', {className: 'meta', textContent: t.seconds + ' s, ' + t.model + ', seed ' + t.seed + ', ' + new Date(t.created * 1000).toLocaleString()}),
+    el('div', {className: 'meta', textContent: t.seconds + ' s, ' + modelName(t.model) + ', seed ' + t.seed + ', ' + new Date(t.created * 1000).toLocaleString()}),
     el('audio', {controls: true, preload: 'none', src: url}),
     el('div', {className: 'actions'},
       el('a', {className: 'link', href: url + '?download=true', textContent: 'Download'}),
@@ -191,18 +192,22 @@ const modelAct = (path, method, body) => () => modelStatus(() => api('models' + 
   ...(body && {headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)})}));
 
 function modelCard(m, d) {
-  const busy = d.downloading === m.id, active = d.active === m.id && m.installed;
+  const busy = d.downloading === m.id, active = d.active === m.id && m.installed && !m.install;
   const button = (textContent, onclick) => el('button', {type: 'button', textContent, onclick});
   const card = el('div', {className: 'item'},
     el('div', {className: 'head'}, el('p', {}, el('strong', {textContent: m.name})),
       el('span', {className: 'meta', textContent: busy ? 'Downloading' : active ? 'In use' + (d.loaded === m.id ? ', loaded in memory' : '')
         : m.installed ? 'Downloaded' : 'Not downloaded'})),
-    el('p', {textContent: m.about}), el('div', {className: 'meta'}));
+    el('p', {textContent: m.about}), el('div', {className: 'meta'}),
+    el('ul', {}, ...m.skills.map(s => el('li', {textContent: s}))),
+    el('p', {}, el('strong', {textContent: m.license.commercial ? 'Commercial use allowed' : 'Non-commercial only'}), '. Licence: ',
+      el('a', {href: m.license.url, target: '_blank', rel: 'noopener', textContent: m.license.name}), m.license.commercial ? '. ' + m.license.note.replace('Commercial use allowed. ', '') : '.'));
+  if (m.install) card.append(el('p', {className: 'meta'}, 'Needs extra libraries. In the project folder, run: ', el('code', {textContent: m.install})));
   if (busy) card.append(el('progress', {max: m.total, ariaLabel: 'Download progress'}));
   const actions = el('div', {className: 'actions'});
   if (busy) actions.append(button('Cancel', modelAct('/cancel-download', 'POST')));
   else {
-    if (m.installed && !active) actions.append(button('Use this model', modelAct('/active', 'PUT', {id: m.id})));
+    if (m.installed && !m.install && !active) actions.append(button('Use this model', modelAct('/active', 'PUT', {id: m.id})));
     if (!m.installed && !d.downloading) actions.append(button(m.partial ? 'Continue download' : 'Download', modelAct('/' + m.id + '/download', 'POST')));
     if (d.loaded === m.id) actions.append(button('Unload from memory', modelAct('/unload', 'POST')));
     if (m.frees && !d.downloading) actions.append(button('Delete', () => {
@@ -213,11 +218,13 @@ function modelCard(m, d) {
   return card;
 }
 function showModels(d) {
+  const first = !modelData.models.length;
   modelData = d;
+  if (first) { shownTracks = null; $('tracks').replaceChildren(); refresh(); }  // show model names, not ids
   d.models.forEach((m, i) => {
     m.partial = !m.installed && m.frees > 0;
     // Redraw a card only when its state changes; progress is updated in place.
-    const key = JSON.stringify([m.installed, m.frees && !d.downloading, m.partial, d.downloading, d.active, d.loaded]);
+    const key = JSON.stringify([m.installed, m.install, m.frees && !d.downloading, m.partial, d.downloading, d.active, d.loaded]);
     let card = $('modelList').children[i];
     if (!card || card.dataset.key !== key) {
       const fresh = modelCard(m, d);
@@ -231,11 +238,12 @@ function showModels(d) {
     const bar = card.querySelector('progress');
     if (bar) bar.value = m.done;
   });
-  const ready = d.models.some(m => m.installed), main = d.models.find(m => m.id === (d.downloading || d.active));
+  const ready = d.models.some(m => m.installed && !m.install), main = d.models.find(m => m.id === (d.downloading || d.active));
   $('model').hidden = ready || location.hash === '#models';
   $('go').disabled = !ready;
   $('using').hidden = !ready;
-  $('usingName').textContent = modelName(d.active);
+  const using = d.models.find(m => m.id === d.active);
+  $('usingName').textContent = using.name + (using.license.commercial ? ' (commercial use allowed)' : ' (non-commercial use only)');
   $('modelText').textContent = d.downloading
     ? 'Downloading ' + main.name + ': ' + size(main.done) + ' of ' + size(main.total)
     : 'A music model is needed before you can generate clips (' + size(main.total - main.done) + ' to download).';
@@ -310,9 +318,9 @@ function showPage() {
   for (const a of document.querySelectorAll('nav a')) a.hash === '#' + page ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current');
   dashboard();
   modelStatus();
+  if (page === 'guide') api('prompt-guide').then(t => $('guideText').textContent = t).catch(e => $('guideText').textContent = e.message);
 }
 addEventListener('hashchange', showPage);
-api('prompt-guide').then(t => $('guideText').textContent = t).catch(e => $('guideText').textContent = e.message);
 showPage();
 $('form').addEventListener('input', showLabels);
 $('form').addEventListener('submit', async event => {

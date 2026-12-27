@@ -1,6 +1,6 @@
 # How to write prompts for this music generator
 
-You are writing input for MusicGen Small, a text-to-music model. It turns one short English description into one instrumental audio clip.
+You are writing input for {model}, a text-to-music model. It turns one short English description into one instrumental audio clip.
 
 ## Input
 - prompt (text, required): 1 to 500 characters, in English. One or two descriptive phrases work best.
@@ -8,7 +8,11 @@ You are writing input for MusicGen Small, a text-to-music model. It turns one sh
 - seed (whole number, optional): the same seed, prompt and settings give the same clip.
 
 ## Output
-One mono 32 kHz WAV file.
+One {output} file.
+
+## This model
+- Good at: {skills}
+- Licence: {license}
 
 ## What to put in the prompt
 Describe how the music sounds, separated by commas:
@@ -19,7 +23,7 @@ Describe how the music sounds, separated by commas:
 5. Optional texture: warm vinyl sound, spacious reverb, clean recording
 
 ## What to avoid
-- Vocals, lyrics or spoken words. The model cannot sing.
+- Vocals, lyrics or spoken words. The model cannot sing words.
 - Negatives such as "no drums". They can add the thing you name. Describe only what should be heard.
 - Song structure or timing such as "verse, then chorus" or "drop at 0:15". The model does not follow it.
 - Stories, or images with no sound in them. Turn "a lonely city at night" into "slow, moody jazz, muted trumpet, soft brushed drums".

@@ -7,9 +7,10 @@ from fastapi.responses import PlainTextResponse
 from pydantic import BaseModel
 
 from .. import library
-from ..config import GEN, MODEL_DIR, ROOT, prompt_guide
+from ..config import GEN, MODELS_DIR, ROOT
 from ..jobs import queue
 from ..logs import log, read_log
+from ..prompts import prompt_guide
 from .mcp_endpoint import MCP_URL, McpSwitch
 
 router = APIRouter(prefix="/api")
@@ -47,7 +48,7 @@ def status():
     return {
         "generating": any(j["status"] == "running" for j in list(queue.jobs.values())),
         "model_loaded": queue.loaded,
-        "model_disk": sum(f.stat().st_size for f in MODEL_DIR.glob("*") if f.is_file()),
+        "model_disk": sum(f.stat().st_size for f in MODELS_DIR.rglob("*") if f.is_file()),
         "app_memory": _process.memory_info().rss,
         "system_memory_free": memory.available,
         "system_memory_total": memory.total,

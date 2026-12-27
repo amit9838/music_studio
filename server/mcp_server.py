@@ -6,9 +6,11 @@ import asyncio
 
 from mcp.server.fastmcp import FastMCP
 
-from . import config, library
+from . import library
 from .jobs import queue
 from .logs import log, setup_logging
+from .model import catalog
+from .prompts import prompt_guide as guide_text
 
 WAIT_SECONDS = 45  # reply before typical MCP client timeouts
 
@@ -46,8 +48,20 @@ async def check_music(id: str) -> dict:
 
 @mcp.tool()
 def prompt_guide() -> str:
-    """Explain what input the music model takes and how to write good prompts for it."""
-    return config.prompt_guide()
+    """Explain what input the model in use takes and how to write good prompts for it."""
+    return guide_text()
+
+
+@mcp.tool()
+def list_models() -> list[dict]:
+    """List the music models with their skills and licences, and show which one is in use.
+
+    Check license.commercial before making music for commercial use. The user
+    downloads and switches models on the Models page of the web UI.
+    """
+    active = catalog.active()
+    return [catalog.describe(m) | {"ready": not catalog.problem(m), "in_use": m == active}
+            for m in catalog.MODELS]
 
 
 @mcp.tool()

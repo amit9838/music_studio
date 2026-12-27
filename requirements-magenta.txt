@@ -1,0 +1,5 @@
+# Extra libraries for Magenta RealTime 2 (Apple Silicon only, about 75 MB)
+# mlx must stay at this version: the model file only loads in the version that made it.
+mlx==0.32.1
+ai-edge-litert==2.5.0
+sentencepiece==0.2.3

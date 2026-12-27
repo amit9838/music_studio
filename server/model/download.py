@@ -8,7 +8,7 @@ import time
 
 import httpx
 
-from ..config import MODEL_DIR
+from ..config import MODELS_DIR
 from ..logs import log
 from . import catalog
 
@@ -27,24 +27,25 @@ def state():
 
 def download(model_id):
     """Fetch missing files, continuing any partial ones. Raises if something goes wrong."""
-    MODEL_DIR.mkdir(parents=True, exist_ok=True)
+    catalog.folder(model_id).mkdir(parents=True, exist_ok=True)
     files = catalog.files(model_id)
-    with open(MODEL_DIR / ".download.lock", "w") as lock:
+    with open(MODELS_DIR / ".download.lock", "w") as lock:
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
             raise RuntimeError("Another download is already running") from None
-        needed = sum(size for size, _ in files.values()) - catalog.downloaded_bytes(model_id)
-        if shutil.disk_usage(MODEL_DIR).free < needed + 200_000_000:
+        needed = catalog.total_bytes(model_id) - catalog.downloaded_bytes(model_id)
+        if shutil.disk_usage(MODELS_DIR).free < needed + 200_000_000:
             raise RuntimeError(f"Not enough disk space: {needed / 1e6:.0f} MB is needed")
         with httpx.Client(follow_redirects=True, timeout=30) as client:
             for path, (size, sha256) in files.items():
-                if not catalog.has(path, size):
-                    _fetch(client, path, size, sha256)
+                if not catalog.has(model_id, path):
+                    _fetch(client, model_id, path, size, sha256)
 
 
-def _fetch(client, path, size, expected):
-    target, part = catalog.local(path), catalog.partial(path)
+def _fetch(client, model_id, path, size, expected):
+    target, part = catalog.local(model_id, path), catalog.partial(model_id, path)
+    url = catalog.MODELS[model_id]["url"] + path
     have = catalog.size(part)
     if have > size:
         part.unlink()
@@ -53,7 +54,7 @@ def _fetch(client, path, size, expected):
         headers = {"Accept-Encoding": "identity"}
         if have:
             headers["Range"] = f"bytes={have}-"
-        with client.stream("GET", catalog.BASE_URL + path, headers=headers) as response:
+        with client.stream("GET", url, headers=headers) as response:
             response.raise_for_status()
             # 206 continues the partial file; a plain 200 sends it from the start.
             with open(part, "ab" if response.status_code == 206 else "wb") as f:
@@ -118,11 +119,13 @@ def main():
     parser.add_argument("model", nargs="?", choices=list(catalog.MODELS), default=catalog.active(),
                         help="default: %(default)s")
     model_id = parser.parse_args().model
-    name = catalog.MODELS[model_id]["name"]
+    model = catalog.MODELS[model_id]
+    name = model["name"]
     if catalog.installed(model_id):
         print(f"{name} is already downloaded.")
         return
-    total = sum(size for size, _ in catalog.files(model_id).values())
+    total = catalog.total_bytes(model_id)
+    print(f"Licence: {model['license']['name']}. {model['license']['note']}")
     print(f"Downloading {name}")
     start(model_id)
     while _state["downloading"]:
@@ -133,3 +136,5 @@ def main():
     if _state["error"]:
         raise SystemExit(f"Download failed: {_state['error']}")
     print("Done.")
+    if catalog.missing_libraries(model_id):
+        print(f"To use it, also run: {model['install']}")

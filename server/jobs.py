@@ -11,9 +11,9 @@ import numpy as np
 import soundfile as sf
 
 from . import library
-from .config import AUDIO_DIR, DATA_DIR, GEN, MODEL_DIR, ROOT
+from .config import AUDIO_DIR, DATA_DIR, GEN, ROOT
 from .logs import log
-from .model import catalog
+from .model import catalog, engine
 
 
 class Cancelled(Exception):
@@ -47,8 +47,8 @@ class JobQueue:
         if not 0.1 <= temperature <= 2:
             raise ValueError("temperature must be between 0.1 and 2")
         model_id = catalog.active()
-        if not catalog.installed(model_id):
-            raise ValueError("The music model is not downloaded. Press Download in the web UI, or run: "
+        if catalog.problem(model_id):
+            raise ValueError("No music model is ready. Use the Models page in the web UI, or run: "
                              f"cd '{ROOT}' && .venv/bin/python download_model.py")
         job = {"id": uuid.uuid4().hex[:8], "status": "queued", "progress": 0,
                "prompt": prompt, "seconds": seconds,
@@ -97,6 +97,7 @@ class JobQueue:
                 job = None
             if job is None:  # idle for a while, or asked to unload
                 if model:
+                    model.close()
                     log.info("Model unloaded: %s", self.loaded)
                 model = self.loaded = None
                 continue
@@ -113,11 +114,11 @@ class JobQueue:
                             time.sleep(0.5)
                     job["status"] = "running"
                     if self.loaded != job["model"]:
-                        from .model.generator import MusicGen
-                        model = self.loaded = None  # free the old model before loading another
+                        if model:  # free the old model before loading another
+                            model.close()
+                        model = self.loaded = None
                         started = time.monotonic()
-                        decoder = catalog.local(catalog.MODELS[job["model"]]["decoder"])
-                        model = MusicGen(MODEL_DIR, decoder.name, threads=GEN["threads"])
+                        model = engine.load(job["model"])
                         self.loaded = job["model"]
                         log.info("Model loaded in %.1fs: %s", time.monotonic() - started, self.loaded)
                     self._generate(model, job)
@@ -152,7 +153,7 @@ class JobQueue:
         slug = re.sub(r"[^a-z0-9]+", "-", job["prompt"].lower())[:40].strip("-") or "music"
         job["file"] = f"{slug}-{job['id']}.wav"
         job["path"] = str(AUDIO_DIR / job["file"])
-        sf.write(job["path"], audio, 32_000)
+        sf.write(job["path"], audio, model.sample_rate)
         job["took_seconds"] = round(time.monotonic() - started, 1)
         library.add_track(job)
 

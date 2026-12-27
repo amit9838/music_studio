@@ -13,6 +13,8 @@ LAYERS, HEADS, HEAD_DIM = 24, 16, 64
 
 
 class MusicGen:
+    sample_rate = SAMPLE_RATE
+
     def __init__(self, model_dir, decoder, threads=None):
         opts = ort.SessionOptions()
         opts.intra_op_num_threads = threads or min(4, os.cpu_count() or 4)
@@ -28,6 +30,9 @@ class MusicGen:
         self.decoder = load(decoder)
         self.audio_decoder = load("encodec_decode_quantized.onnx")
         self.decoder_outputs = [o.name for o in self.decoder.get_outputs()]
+
+    def close(self):
+        self.text_encoder = self.decoder = self.audio_decoder = None
 
     def generate(self, prompt, seconds=10, seed=None, guidance=3.0,
                  temperature=1.0, top_k=250, progress=None):
