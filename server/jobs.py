@@ -13,7 +13,7 @@ import soundfile as sf
 from . import library
 from .config import AUDIO_DIR, DATA_DIR, GEN, MODEL_DIR, ROOT
 from .logs import log
-from .model import download
+from .model import catalog
 
 
 class Cancelled(Exception):
@@ -25,7 +25,7 @@ class JobQueue:
 
     def __init__(self):
         self.jobs = {}
-        self.model_loaded = False
+        self.loaded = None  # id of the model in memory
         self._events = {}
         self._pending = Queue()
         self._start_lock = threading.Lock()
@@ -46,17 +46,19 @@ class JobQueue:
             raise ValueError("guidance must be between 1 and 10")
         if not 0.1 <= temperature <= 2:
             raise ValueError("temperature must be between 0.1 and 2")
-        if not download.installed():
+        model_id = catalog.active()
+        if not catalog.installed(model_id):
             raise ValueError("The music model is not downloaded. Press Download in the web UI, or run: "
                              f"cd '{ROOT}' && .venv/bin/python download_model.py")
         job = {"id": uuid.uuid4().hex[:8], "status": "queued", "progress": 0,
                "prompt": prompt, "seconds": seconds,
                "seed": random.randrange(2**31) if seed is None else seed,
-               "guidance": guidance, "temperature": temperature, "created": time.time()}
+               "guidance": guidance, "temperature": temperature,
+               "model": model_id, "created": time.time()}
         self.jobs[job["id"]] = job
         self._events[job["id"]] = threading.Event()
         self._pending.put(job)
-        log.info("%s queued: %gs, seed %s, %r", job["id"], seconds, job["seed"], prompt)
+        log.info("%s queued: %gs, %s, seed %s, %r", job["id"], seconds, model_id, job["seed"], prompt)
         with self._start_lock:
             if self._thread is None:
                 self._thread = threading.Thread(target=self._work, daemon=True)
@@ -74,15 +76,29 @@ class JobQueue:
         job["cancel"] = True
         return True
 
+    def uses(self, model_id):
+        """Whether an unfinished job needs this model."""
+        return any(j["model"] == model_id and j["status"] in ("queued", "running")
+                   for j in list(self.jobs.values()))
+
+    def unload(self):
+        """Free the model's memory now instead of waiting for the idle timeout."""
+        if any(self.uses(m) for m in catalog.MODELS):
+            raise ValueError("A clip is being made. Try again when it finishes.")
+        if self.loaded:
+            self._pending.put(None)
+
     def _work(self):
         model = None
         while True:
             try:
                 job = self._pending.get(timeout=GEN["idle_unload_seconds"] if model else None)
             except Empty:
-                model = None
-                self.model_loaded = False
-                log.info("Model unloaded after being idle")
+                job = None
+            if job is None:  # idle for a while, or asked to unload
+                if model:
+                    log.info("Model unloaded: %s", self.loaded)
+                model = self.loaded = None
                 continue
             try:
                 self._check(job)
@@ -96,12 +112,14 @@ class JobQueue:
                             self._check(job)
                             time.sleep(0.5)
                     job["status"] = "running"
-                    if model is None:
+                    if self.loaded != job["model"]:
                         from .model.generator import MusicGen
+                        model = self.loaded = None  # free the old model before loading another
                         started = time.monotonic()
-                        model = MusicGen(MODEL_DIR, threads=GEN["threads"])
-                        self.model_loaded = True
-                        log.info("Model loaded in %.1fs", time.monotonic() - started)
+                        decoder = catalog.local(catalog.MODELS[job["model"]]["decoder"])
+                        model = MusicGen(MODEL_DIR, decoder.name, threads=GEN["threads"])
+                        self.loaded = job["model"]
+                        log.info("Model loaded in %.1fs: %s", time.monotonic() - started, self.loaded)
                     self._generate(model, job)
                 job["status"] = "done"
                 log.info("%s done in %ss: %s", job["id"], job["took_seconds"], job["file"])

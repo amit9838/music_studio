@@ -45,7 +45,7 @@ button:hover,.link:hover{text-decoration:underline}
 <body>
 <header>
   <h1>Music Studio</h1>
-  <nav><a href="#create">Create</a><a href="#dashboard">Dashboard</a><a href="#guide">Prompt guide</a></nav>
+  <nav><a href="#create">Create</a><a href="#models">Models</a><a href="#dashboard">Dashboard</a><a href="#guide">Prompt guide</a></nav>
 </header>
 <div id="model" class="item" hidden>
   <div class="head"><p id="modelText" role="status"></p><button type="button" class="solid" id="modelGet">Download</button></div>
@@ -70,6 +70,7 @@ button:hover,.link:hover{text-decoration:underline}
     <small>Use the same seed and settings to repeat a clip.</small>
   </details>
   <button id="go">Generate</button>
+  <p id="using" class="meta" hidden>Using <span id="usingName"></span>. <a class="link" href="#models">Change</a></p>
   <p id="message" class="bad" role="alert"></p>
 </form>
 <section aria-label="Tracks">
@@ -93,6 +94,12 @@ button:hover,.link:hover{text-decoration:underline}
     <div class="head"><h2>Logs</h2><button type="button" data-copy="logs">Copy logs</button></div>
     <pre id="logs" tabindex="0" aria-label="Logs"></pre>
   </section>
+</div>
+<div class="page" id="models-page" hidden>
+  <h2>Models</h2>
+  <p class="meta">The model in use makes clips here and in Claude. Your saved tracks are kept when you delete a model.</p>
+  <p id="modelsError" class="bad" role="alert"></p>
+  <div id="modelList"></div>
 </div>
 <div class="page" id="guide-page" hidden>
   <div class="head"><h2>Prompt guide</h2><button type="button" class="solid" data-copy="guideText">Copy guide</button></div>
@@ -140,7 +147,7 @@ function jobCard(j) {
 function trackCard(t) {
   const url = '/api/tracks/' + t.id + '/audio';
   return el('div', {className: 'item'}, el('p', {textContent: t.prompt}),
-    el('div', {className: 'meta', textContent: t.seconds + ' s, seed ' + t.seed + ', ' + new Date(t.created * 1000).toLocaleString()}),
+    el('div', {className: 'meta', textContent: t.seconds + ' s, ' + t.model + ', seed ' + t.seed + ', ' + new Date(t.created * 1000).toLocaleString()}),
     el('audio', {controls: true, preload: 'none', src: url}),
     el('div', {className: 'actions'},
       el('a', {className: 'link', href: url + '?download=true', textContent: 'Download'}),
@@ -178,29 +185,78 @@ async function refresh() {
   timer = setTimeout(refresh, delay);
 }
 const size = b => b >= 1e9 ? (b / 1e9).toFixed(1) + ' GB' : Math.round(b / 1e6) + ' MB';
-async function modelStatus(start) {
+const modelName = id => (modelData.models.find(m => m.id === id) || {name: id}).name;
+let modelTimer, modelData = {models: []};
+const modelAct = (path, method, body) => () => modelStatus(() => api('models' + path, {method,
+  ...(body && {headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)})}));
+
+function modelCard(m, d) {
+  const busy = d.downloading === m.id, active = d.active === m.id && m.installed;
+  const button = (textContent, onclick) => el('button', {type: 'button', textContent, onclick});
+  const card = el('div', {className: 'item'},
+    el('div', {className: 'head'}, el('p', {}, el('strong', {textContent: m.name})),
+      el('span', {className: 'meta', textContent: busy ? 'Downloading' : active ? 'In use' + (d.loaded === m.id ? ', loaded in memory' : '')
+        : m.installed ? 'Downloaded' : 'Not downloaded'})),
+    el('p', {textContent: m.about}), el('div', {className: 'meta'}));
+  if (busy) card.append(el('progress', {max: m.total, ariaLabel: 'Download progress'}));
+  const actions = el('div', {className: 'actions'});
+  if (busy) actions.append(button('Cancel', modelAct('/cancel-download', 'POST')));
+  else {
+    if (m.installed && !active) actions.append(button('Use this model', modelAct('/active', 'PUT', {id: m.id})));
+    if (!m.installed && !d.downloading) actions.append(button(m.partial ? 'Continue download' : 'Download', modelAct('/' + m.id + '/download', 'POST')));
+    if (d.loaded === m.id) actions.append(button('Unload from memory', modelAct('/unload', 'POST')));
+    if (m.frees && !d.downloading) actions.append(button('Delete', () => {
+      if (confirm('Delete ' + m.name + '? This frees ' + size(m.frees) + '. You can download it again later.')) modelAct('/' + m.id, 'DELETE')();
+    }));
+  }
+  card.append(actions);
+  return card;
+}
+function showModels(d) {
+  modelData = d;
+  d.models.forEach((m, i) => {
+    m.partial = !m.installed && m.frees > 0;
+    // Redraw a card only when its state changes; progress is updated in place.
+    const key = JSON.stringify([m.installed, m.frees && !d.downloading, m.partial, d.downloading, d.active, d.loaded]);
+    let card = $('modelList').children[i];
+    if (!card || card.dataset.key !== key) {
+      const fresh = modelCard(m, d);
+      fresh.dataset.key = key;
+      card ? card.replaceWith(fresh) : $('modelList').append(fresh);
+      card = fresh;
+    }
+    const left = m.total - m.done;
+    card.querySelector('div.meta').textContent = d.downloading === m.id ? size(m.done) + ' of ' + size(m.total)
+      : m.installed ? size(m.total) : size(left) + ' to download' + (m.done ? ', ' + size(m.done) + ' already here' : '');
+    const bar = card.querySelector('progress');
+    if (bar) bar.value = m.done;
+  });
+  const ready = d.models.some(m => m.installed), main = d.models.find(m => m.id === (d.downloading || d.active));
+  $('model').hidden = ready || location.hash === '#models';
+  $('go').disabled = !ready;
+  $('using').hidden = !ready;
+  $('usingName').textContent = modelName(d.active);
+  $('modelText').textContent = d.downloading
+    ? 'Downloading ' + main.name + ': ' + size(main.done) + ' of ' + size(main.total)
+    : 'A music model is needed before you can generate clips (' + size(main.total - main.done) + ' to download).';
+  $('modelGet').hidden = !!d.downloading;
+  $('modelGet').textContent = main.done ? 'Continue download' : 'Download';
+  $('modelGet').onclick = modelAct('/' + main.id + '/download', 'POST');
+  $('modelBar').hidden = !d.downloading;
+  $('modelBar').max = main.total; $('modelBar').value = main.done;
+}
+async function modelStatus(action) {
+  clearTimeout(modelTimer);
   let delay = 5000;
   try {
-    const m = start === true ? await api('model/download', {method: 'POST'}) : await api('model');
-    $('model').hidden = m.installed;
-    $('go').disabled = !m.installed;
-    if (m.installed) return;
-    $('modelText').textContent = m.downloading
-      ? 'Downloading the music model: ' + size(m.done) + ' of ' + size(m.total)
-      : 'The music model is needed before you can generate clips (' + size(m.total - m.done) + ' to download).';
-    $('modelGet').hidden = m.downloading;
-    $('modelGet').textContent = m.done ? 'Continue download' : 'Download';
-    $('modelBar').hidden = !m.downloading;
-    $('modelBar').max = m.total; $('modelBar').value = m.done;
-    $('modelError').textContent = m.error ? 'Download failed: ' + m.error : '';
-    if (m.downloading) delay = 1000;
-  } catch (e) { $('modelError').textContent = e.message; }
+    const d = await (action ? action() : api('models'));
+    showModels(d);
+    $('modelError').textContent = $('modelsError').textContent = d.error ? 'Download failed: ' + d.error : '';
+    if (d.downloading) delay = 1000;
+  } catch (e) { $('modelError').textContent = $('modelsError').textContent = e.message; }
   clearTimeout(modelTimer);
   modelTimer = setTimeout(modelStatus, delay);
 }
-let modelTimer;
-$('modelGet').onclick = () => modelStatus(true);
-modelStatus();
 let dashTimer, mcpOn = false;
 async function dashboard() {
   clearTimeout(dashTimer);
@@ -214,12 +270,12 @@ async function dashboard() {
     $('clients').textContent = s.client_processes
       ? 'Also running: ' + s.client_processes + ' MCP server(s) started by Claude itself, using ' + size(s.client_memory) + '.' : '';
     const rows = {
-      'Model': s.generating ? 'Generating' : s.model_loaded ? 'Loaded, idle' : 'Not loaded',
+      'Model': s.generating ? 'Generating' : s.model_loaded ? modelName(s.model_loaded) + ', idle' : 'Not loaded',
       'Time per second of music': s.seconds_per_music_second ? s.seconds_per_music_second.toFixed(1) + ' s' : 'No clips yet',
       'App memory': size(s.app_memory),
       'App CPU': Math.round(s.app_cpu) + '% of this Mac',
       'Free memory': size(s.system_memory_free) + ' of ' + size(s.system_memory_total),
-      'Model size on disk': size(s.model_disk),
+      'Models on disk': size(s.model_disk),
       'Saved tracks': s.tracks};
     $('stats').replaceChildren(...Object.entries(rows).map(([k, v]) =>
       el('div', {}, el('dt', {textContent: k}), el('dd', {textContent: v}))));
@@ -249,10 +305,11 @@ for (const b of document.querySelectorAll('[data-copy]')) {
   };
 }
 function showPage() {
-  const page = ['dashboard', 'guide'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'create';
-  for (const p of ['create', 'dashboard', 'guide']) $(p + '-page').hidden = p !== page;
+  const page = ['models', 'dashboard', 'guide'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'create';
+  for (const p of ['create', 'models', 'dashboard', 'guide']) $(p + '-page').hidden = p !== page;
   for (const a of document.querySelectorAll('nav a')) a.hash === '#' + page ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current');
   dashboard();
+  modelStatus();
 }
 addEventListener('hashchange', showPage);
 api('prompt-guide').then(t => $('guideText').textContent = t).catch(e => $('guideText').textContent = e.message);

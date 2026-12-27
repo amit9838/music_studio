@@ -1,4 +1,4 @@
-"""MusicGen Small (8-bit ONNX) text-to-music generation on the CPU."""
+"""MusicGen Small (compressed ONNX) text-to-music generation on the CPU."""
 import os
 
 import numpy as np
@@ -13,7 +13,7 @@ LAYERS, HEADS, HEAD_DIM = 24, 16, 64
 
 
 class MusicGen:
-    def __init__(self, model_dir, threads=None):
+    def __init__(self, model_dir, decoder, threads=None):
         opts = ort.SessionOptions()
         opts.intra_op_num_threads = threads or min(4, os.cpu_count() or 4)
         opts.log_severity_level = 3
@@ -25,7 +25,7 @@ class MusicGen:
 
         self.tokenizer = Tokenizer.from_file(str(model_dir / "tokenizer.json")).compile()
         self.text_encoder = load("text_encoder_quantized.onnx")
-        self.decoder = load("decoder_model_merged_quantized.onnx")
+        self.decoder = load(decoder)
         self.audio_decoder = load("encodec_decode_quantized.onnx")
         self.decoder_outputs = [o.name for o in self.decoder.get_outputs()]
 

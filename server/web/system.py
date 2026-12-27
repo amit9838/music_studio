@@ -1,4 +1,4 @@
-"""API for the dashboard: settings, model files, status, MCP switch and logs."""
+"""API for the dashboard: settings, status, MCP switch and logs."""
 import os
 
 import psutil
@@ -10,7 +10,6 @@ from .. import library
 from ..config import GEN, MODEL_DIR, ROOT, prompt_guide
 from ..jobs import queue
 from ..logs import log, read_log
-from ..model import download
 from .mcp_endpoint import MCP_URL, McpSwitch
 
 router = APIRouter(prefix="/api")
@@ -23,17 +22,6 @@ class McpState(BaseModel):
 @router.get("/config")
 def config():
     return GEN
-
-
-@router.get("/model")
-def model():
-    return download.status()
-
-
-@router.post("/model/download", status_code=202)
-def start_model_download():
-    download.start()
-    return download.status()
 
 
 _process = psutil.Process()
@@ -58,7 +46,7 @@ def status():
     clients = _claude_processes()
     return {
         "generating": any(j["status"] == "running" for j in list(queue.jobs.values())),
-        "model_loaded": queue.model_loaded,
+        "model_loaded": queue.loaded,
         "model_disk": sum(f.stat().st_size for f in MODEL_DIR.glob("*") if f.is_file()),
         "app_memory": _process.memory_info().rss,
         "system_memory_free": memory.available,

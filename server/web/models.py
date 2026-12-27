@@ -1,0 +1,66 @@
+"""API for managing models: download, choose, unload and delete."""
+from fastapi import APIRouter, HTTPException
+from pydantic import BaseModel
+
+from ..jobs import queue
+from ..logs import log
+from ..model import catalog, download
+
+router = APIRouter(prefix="/api/models")
+
+
+class ActiveModel(BaseModel):
+    id: str
+
+
+def _attempt(action, *args):
+    try:
+        action(*args)
+    except ValueError as exc:
+        raise HTTPException(409, str(exc))
+    return models()
+
+
+@router.get("")
+def models():
+    active = catalog.active()
+    return download.state() | {"active": active, "loaded": queue.loaded, "models": [{
+        "id": model_id,
+        "name": model["name"],
+        "about": model["about"],
+        "total": sum(size for size, _ in catalog.files(model_id).values()),
+        "done": catalog.downloaded_bytes(model_id),
+        "installed": catalog.installed(model_id),
+        "frees": sum(catalog.size(f) for f in catalog.removable(model_id)),
+    } for model_id, model in catalog.MODELS.items()]}
+
+
+@router.put("/active")
+def set_active(choice: ActiveModel):
+    result = _attempt(catalog.set_active, choice.id)
+    log.info("Active model: %s", choice.id)
+    return result
+
+
+@router.post("/unload")
+def unload():
+    return _attempt(queue.unload)
+
+
+@router.post("/cancel-download")
+def cancel_download():
+    return _attempt(download.cancel)
+
+
+@router.post("/{model_id}/download", status_code=202)
+def start_download(model_id: str):
+    return _attempt(download.start, model_id)
+
+
+@router.delete("/{model_id}")
+def delete(model_id: str):
+    if queue.uses(model_id):
+        raise HTTPException(409, "This model is making a clip. Try again when it finishes.")
+    if queue.loaded == model_id:
+        _attempt(queue.unload)
+    return _attempt(download.delete, model_id)

@@ -22,6 +22,13 @@ Set `start_mcp = true` in `config.toml` to start it with the app.
 
 Tools: `generate_music`, `check_music`, `list_music`, `prompt_guide`.
 
+## Models
+
+Use the Models page to download, switch, unload or delete models. The one in use
+also applies to Claude. To download from a terminal:
+
+    .venv/bin/python download_model.py small-4bit
+
 ## Install from scratch
 
     uv venv --python 3.11 .venv
@@ -46,9 +53,11 @@ Download in the web UI. Interrupted downloads continue where they stopped.
       mcp_server.py        MCP tools
       model/
         generator.py       runs MusicGen
+        catalog.py         the models on offer, and which is in use
         download.py        fetches and checks the model files
       web/
         app.py             builds the FastAPI app
+        models.py          model management API
         routes.py          jobs and tracks API
         system.py          dashboard API
         mcp_endpoint.py    MCP over HTTP, with its on/off switch

@@ -7,7 +7,7 @@ from .config import AUDIO_DIR, DATA_DIR
 from .logs import log
 
 FIELDS = ("id", "prompt", "seconds", "seed", "guidance", "temperature",
-          "file", "created", "took_seconds")
+          "file", "created", "took_seconds", "model")
 
 
 def _db():
@@ -20,6 +20,9 @@ with closing(_db()) as _setup, _setup:
     _setup.execute(
         "CREATE TABLE IF NOT EXISTS tracks (id TEXT PRIMARY KEY, prompt TEXT, seconds REAL, "
         "seed INTEGER, guidance REAL, temperature REAL, file TEXT, created REAL, took_seconds REAL)")
+    if "model" not in [column["name"] for column in _setup.execute("PRAGMA table_info(tracks)")]:
+        # Tracks from before models could be chosen were all made with the 8-bit one.
+        _setup.execute("ALTER TABLE tracks ADD COLUMN model TEXT DEFAULT 'small-8bit'")
 
 
 def add_track(track):

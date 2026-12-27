@@ -12,7 +12,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from ..config import WEB
 from ..logs import log, setup_logging
 from ..mcp_server import mcp
-from . import mcp_endpoint, routes, system
+from . import mcp_endpoint, models, routes, system
 
 INDEX = Path(__file__).resolve().parent / "static" / "index.html"
 
@@ -25,6 +25,7 @@ async def lifespan(app):
 
 app = FastAPI(title="Music Studio", lifespan=lifespan)
 app.include_router(routes.router)
+app.include_router(models.router)
 app.include_router(system.router)
 app.router.routes.extend(mcp_endpoint.routes)
 app.add_middleware(mcp_endpoint.McpSwitch)
