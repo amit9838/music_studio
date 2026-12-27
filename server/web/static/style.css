@@ -167,6 +167,7 @@ td .actions { flex-wrap: nowrap; }
 .model .actions { margin-top: auto; padding-top: 18px; }
 pre { margin: 10px 0; padding: 16px; font: 13px/1.6 ui-monospace, Menlo, monospace; white-space: pre-wrap; overflow-wrap: anywhere; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; }
 .panel pre { background: var(--bg); }
+#logText:empty::before { content: "No logs yet."; color: var(--muted); }
 pre.tall { height: calc(100vh - 220px); min-height: 280px; overflow: auto; }
 code { font: 13px ui-monospace, Menlo, monospace; }
 

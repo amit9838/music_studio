@@ -50,7 +50,7 @@ function chip(name, hue) {
 }
 
 /** The icon and colour that stand for a kind of model. */
-export const modelChip = id => id.startsWith('magenta') ? chip('drum', 'pink') : chip('wave', 'violet');
+export const modelChip = id => id.startsWith('magenta') ? chip('drum', 'pink') : id.startsWith('stable') ? chip('sparkle', 'violet') : chip('wave', 'violet');
 
 /** Add the icons named in the page's HTML. */
 for (const node of document.querySelectorAll('[data-icon]')) node.prepend(icon(node.dataset.icon));

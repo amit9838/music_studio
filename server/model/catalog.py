@@ -121,6 +121,44 @@ MODELS: dict[str, dict[str, Any]] = {
             ),
         },
     },
+    "stable-audio-small": {
+        "name": "Stable Audio 3 Small Music",
+        "about": "Stability AI's fast music model. Needs an Apple Silicon Mac.",
+        "skills": [
+            "Instrumental music in many genres",
+            "Descriptive prompts with a tempo in BPM",
+            "Stereo sound",
+        ],
+        "engine": "stable_audio",
+        "adjustable": False,
+        "folder": "stable-audio-3-small-music",
+        "url": "https://huggingface.co/stabilityai/stable-audio-3-optimized/resolve/"
+        "30cb2644da54bfa63275d1bc7f1fa67fc718680f/",
+        "output": "stereo 44.1 kHz WAV",
+        "license": {
+            "name": "Stability AI Community License",
+            "url": "https://stability.ai/community-license-agreement",
+            "commercial": True,
+            "note": "Commercial use allowed if you register with Stability AI and your yearly "
+            "revenue is under US $1 million. Powered by Stability AI.",
+        },
+        "libraries": {"mlx": "mlx", "sentencepiece": "sentencepiece"},
+        "install": "uv sync --extra magenta",
+        "files": {
+            "MLX/same_s_decoder_f32.npz": (
+                218090820,
+                "909928a8e6937c1ebe6ac4b729f0462bd3773704a11ea18278e42671dc69bfe4",
+            ),
+            "MLX/t5gemma_f16.npz": (
+                567443068,
+                "8deb20489f36d9aec539f26c9c67321f99bc5fe300d470435ed6e76be4f16bbd",
+            ),
+            "MLX/dit_sm-music_f16.npz": (
+                919193814,
+                "8ed3f38e2597f361ee675051f1265d9aa2ae2fffce1c61acd2e9fe31e1db1cbc",
+            ),
+        },
+    },
 }
 _ACTIVE_FILE = DATA_DIR / "active_model"
 
@@ -237,6 +275,8 @@ def removable(model_id: str) -> list[Path]:
 
 def describe(model_id: str) -> dict:
     model = MODELS[model_id]
-    return {"id": model_id} | {
-        k: model[k] for k in ("name", "about", "skills", "license", "output")
-    }
+    return (
+        {"id": model_id}
+        | {k: model[k] for k in ("name", "about", "skills", "license", "output")}
+        | {"adjustable": model.get("adjustable", True)}
+    )  # has prompt strength and variety

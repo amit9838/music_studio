@@ -6,7 +6,7 @@ import re
 import threading
 import time
 import uuid
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from queue import Empty, Queue
 from typing import Any
@@ -16,7 +16,7 @@ import soundfile as sf
 
 from . import library
 from .config import AUDIO_DIR, DATA_DIR, GEN, ROOT
-from .logs import log
+from .logs import log, source
 from .model import catalog, engine
 
 MAX_PROMPT = 500
@@ -49,6 +49,9 @@ class JobQueue:
         # A job to run, the id of a model to mount, or None to unmount.
         self._pending: Queue[Job | str | None] = Queue()
         self._start_lock = threading.Lock()
+        # Called with the unfinished jobs whenever one of them changes.
+        self.on_change: Callable[[list[Job]], None] | None = None
+        self._change_lock = threading.Lock()
         self._thread: threading.Thread | None = None
 
     def submit(
@@ -58,8 +61,12 @@ class JobQueue:
         seed: int | None = None,
         guidance: float | None = None,
         temperature: float | None = None,
+        model: str | None = None,
     ) -> Job:
-        """Queue a clip. Raises ValueError if a setting is out of range or no model is ready."""
+        """Queue a clip, with the model in use unless another is named.
+
+        Raises ValueError if a setting is out of range or the model is not ready.
+        """
         prompt = prompt.strip()
         seconds = GEN.default_seconds if seconds is None else seconds
         seed = random.randrange(MAX_SEED + 1) if seed is None else seed
@@ -71,7 +78,11 @@ class JobQueue:
         _check_range("seed", seed, 0, MAX_SEED)
         _check_range("guidance", guidance, 1, 10)
         _check_range("temperature", temperature, 0.1, 2)
-        model_id = catalog.active()
+        if model is not None:
+            catalog.check(model)
+            if reason := catalog.problem(model):
+                raise ValueError(f"{reason}. The user can set it up on the Models page.")
+        model_id = model or catalog.active()
         if catalog.problem(model_id):
             raise ValueError(
                 "No music model is ready. Use the Models page in the web UI, or run: "
@@ -88,12 +99,19 @@ class JobQueue:
             "temperature": temperature,
             "model": model_id,
             "created": time.time(),
+            "source": source.get(),
         }
         self.jobs[job["id"]] = job
         self._events[job["id"]] = threading.Event()
+        self._changed()
         self._enqueue(job)
         log.info("%s queued: %gs, %s, seed %s, %r", job["id"], seconds, model_id, seed, prompt)
         return job
+
+    def _changed(self) -> None:
+        if self.on_change:
+            with self._change_lock:
+                self.on_change([j for j in list(self.jobs.values()) if j["status"] in UNFINISHED])
 
     def _enqueue(self, item: Job | str | None) -> None:
         self._pending.put(item)
@@ -169,10 +187,13 @@ class JobQueue:
             self._next = None
 
     def _run(self, job: Job) -> None:
+        token = source.set(job["source"])
         try:
             with self._turn(job):
                 job["status"] = "running"
+                self._changed()
                 self._load_model(job["model"])
+                log.info("%s generating", job["id"])
                 self._generate(job)
             job["status"] = "done"
             log.info("%s done in %ss: %s", job["id"], job["took_seconds"], job["file"])
@@ -183,6 +204,8 @@ class JobQueue:
             job.update(status="failed", error=f"{type(exc).__name__}: {exc}")
             log.exception("%s failed", job["id"])
         finally:
+            self._changed()
+            source.reset(token)
             self._events[job["id"]].set()
 
     @contextmanager
@@ -230,7 +253,10 @@ class JobQueue:
     def _generate(self, job: Job) -> None:
         def progress(fraction: float) -> None:
             self._check(job)
-            job["progress"] = round(fraction * 100)
+            percent = round(fraction * 100)
+            if percent != job["progress"]:
+                job["progress"] = percent
+                self._changed()
 
         started = time.monotonic()
         audio = self._model.generate(

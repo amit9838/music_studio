@@ -5,38 +5,69 @@ the same tools at /mcp.
 """
 
 import asyncio
+import time
+from typing import Any
 
 from mcp.server.fastmcp import FastMCP
 
-from . import library
+from . import library, progress
 from .jobs import queue
-from .logs import log, setup_logging
+from .logs import log, setup_logging, source
 from .model import catalog
 from .prompts import prompt_guide as guide_text
 
 WAIT_SECONDS = 45  # reply before typical MCP client timeouts
 
-mcp = FastMCP("musicgen")
+
+class LoggedMCP(FastMCP):
+    """Writes every tool call and its outcome to the shared log."""
+
+    async def call_tool(self, name: str, arguments: dict[str, Any]) -> Any:
+        token = source.set("mcp")
+        started = time.monotonic()
+        details = ", ".join(f"{key}={value!r}" for key, value in arguments.items())
+        log.info("Tool call: %s(%s)", name, details)
+        try:
+            result = await super().call_tool(name, arguments)
+            log.info("Tool replied: %s in %.1fs", name, time.monotonic() - started)
+            return result
+        except asyncio.CancelledError:
+            log.warning("Tool call dropped by the client: %s", name)
+            raise
+        except Exception as exc:
+            log.error("Tool failed: %s: %s", name, " ".join(str(exc).split()))
+            raise
+        finally:
+            source.reset(token)
+
+
+mcp = LoggedMCP("musicgen")
 
 
 async def _wait(job_id: str) -> dict:
     job = dict(await asyncio.to_thread(queue.wait, job_id, WAIT_SECONDS))
     if job["status"] in ("queued", "running"):
+        log.info("%s still %s, %s%%", job_id, job["status"], job["progress"])
         job["next"] = "Not finished yet. Call check_music with this id."
     return job
 
 
 @mcp.tool()
 async def generate_music(
-    prompt: str, seconds: float | None = None, seed: int | None = None
+    prompt: str,
+    seconds: float | None = None,
+    seed: int | None = None,
+    model: str | None = None,
 ) -> dict:
     """Generate an instrumental music clip from an English text description.
 
     Cannot produce vocals or lyrics. Prompts work best when they name the genre,
     instruments, mood and tempo. seconds is 1 to 30 (default 10). Reuse a seed to
-    repeat a result. Returns the WAV file path, or an id for check_music if still running.
+    repeat a result. model is an id from list_models that is ready, for this clip only;
+    leave it out to use the model the user chose. Returns the WAV file path, or an id for
+    check_music if still running.
     """
-    return await _wait(queue.submit(prompt, seconds, seed)["id"])
+    return await _wait(queue.submit(prompt, seconds, seed, model=model)["id"])
 
 
 @mcp.tool()
@@ -51,17 +82,21 @@ async def check_music(id: str) -> dict:
 
 
 @mcp.tool()
-def prompt_guide() -> str:
-    """Explain what input the model in use takes and how to write good prompts for it."""
-    return guide_text()
+def prompt_guide(model: str | None = None) -> str:
+    """Explain what input a model takes and how to write good prompts for it.
+
+    model is an id from list_models; leave it out for the model in use.
+    """
+    return guide_text(model)
 
 
 @mcp.tool()
 def list_models() -> list[dict]:
     """List the music models with their skills and licences, and show which one is in use.
 
-    Check license.commercial before making music for commercial use. The user
-    downloads and switches models on the Models page of the web UI.
+    Check license.commercial before making music for commercial use. Pass the id of a
+    ready model to generate_music to use it for one clip. The user downloads models and
+    changes the one in use on the Models page of the web UI.
     """
     active = catalog.active()
     return [
@@ -78,5 +113,6 @@ def list_music() -> list[dict]:
 
 def run() -> None:
     setup_logging("mcp")
+    queue.on_change = progress.share
     log.info("MCP server started by a client (stdio)")
     mcp.run()

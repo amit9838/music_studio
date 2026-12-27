@@ -49,7 +49,7 @@ async function update() {
     showMounting = false;
     latest = {jobs, tracks, models, status};
     const now = Date.now();
-    memory.push({time: now, value: status.app_memory});
+    memory.push({time: now, value: status.app_memory + status.client_memory});
     while (memory[0].time < now - HISTORY) memory.shift();
     draw();
     if (page === 'logs') await drawLogs();
@@ -110,9 +110,9 @@ async function drawGuide({models, mount}) {
 function studioState({jobs, models}) {
   const {state, model, next} = models.mount;
   const name = id => models.models.find(m => m.id === id)?.name;
-  const running = jobs.find(j => j.status === 'running');
+  const running = jobs.find(j => j.status === 'running' && !j.external) || jobs.find(j => j.status === 'running');
   if (state === 'unmounting' || state === 'mounting') return {dot: 'busy', text: state === 'mounting' ? 'Mounting' : 'Unmounting', detail: name(model)};
-  if (running) return {dot: 'busy making', text: `Generating ${running.progress}%`, detail: next && next !== model ? `Then switches to ${name(next)}` : name(model) || ''};
+  if (running) return {dot: 'busy making', text: `Generating ${running.progress}%`, detail: running.external ? 'From Claude' : next && next !== model ? `Then switches to ${name(next)}` : name(model) || ''};
   if (next && next !== model) return {dot: 'busy', text: model ? 'Unmounting' : 'Mounting', detail: name(model || next)};
   if (state === 'mounted') return {dot: 'on', text: 'Ready', detail: name(model)};
   return {dot: 'off', text: 'Not ready', detail: models.models.some(usable) ? 'Mount a model' : 'Download a model'};
@@ -122,15 +122,15 @@ function drawMount({jobs, models}) {
   const {dot, text} = studioState({jobs, models});
   const {state, model, next} = models.mount;
   const ready = models.models.filter(usable), current = next || model;
-  const running = jobs.find(j => j.status === 'running');
+  const running = jobs.find(j => j.status === 'running' && !j.external) || jobs.find(j => j.status === 'running');
   $('dot').className = 'dot ' + dot;
   if ($('sideState').textContent !== text) $('sideState').textContent = text;
-  const shown = text === 'Unmounting' || running ? model || next : current;  // what the status is about
+  const shown = running?.external && dot === 'busy making' ? running.model : text === 'Unmounting' || running ? model || next : current;  // what the status is about
   $('mountName').textContent = models.models.find(m => m.id === shown)?.name || (ready.length ? 'Mount a model' : 'Download a model');
   $('mountBar').hidden = !running || switching(models.mount) && state !== 'mounted';
   $('mountBar').style.width = (running?.progress || 0) + '%';
   $('mountEject').hidden = state !== 'mounted';
-  $('mountEject').disabled = Boolean(running);
+  $('mountEject').disabled = jobs.some(j => j.status === 'running' && !j.external);
   redraw($('mountList'), [ready.map(m => m.id), current, switching(models.mount)], () => ready.length ? ready.map(m => {
     const chosen = m.id === current;
     const node = el('button', {type: 'button', className: 'option', disabled: switching(models.mount), onclick: () => {
@@ -164,9 +164,9 @@ function drawTiles({jobs, tracks, models, status}) {
     ['Studio', studio.text, studio.detail],
     ['Tracks', tracks.length, `${commercial} for commercial use`],
     ['Speed', status.seconds_per_music_second ? seconds(status.seconds_per_music_second) : 'No clips yet', 'per second of music, last 20 clips'],
-    ['App memory', bytes(status.app_memory), `${bytes(status.system_memory_free)} free of ${bytes(status.system_memory_total)}`],
-    ['App CPU', Math.round(status.app_cpu) + '%', 'of this Mac'],
-    ['Claude server', status.mcp_enabled ? 'Running' : 'Stopped', status.client_processes ? `${status.client_processes} started by Claude itself` : 'Controlled on the Claude page'],
+    ['App memory', bytes(status.app_memory + status.client_memory), `${bytes(status.system_memory_free)} free of ${bytes(status.system_memory_total)}`],
+    ['App CPU', Math.round(status.app_cpu + status.client_cpu) + '%', status.client_processes ? 'of this Mac, with Claude' : 'of this Mac'],
+    ['MCP server', jobs.some(j => j.external && j.status === 'running') ? 'Making a clip' : status.mcp_enabled || status.client_processes ? 'Running' : 'Stopped', status.client_processes ? `${status.client_processes} started by Claude itself` : 'Controlled on the MCP page'],
   ];
   redraw($('tiles'), tiles, () => tiles.map(([name, value, detail]) => el('div', {},
     el('dt', {textContent: name}), el('dd', {}, el('strong', {textContent: value}), el('span', {className: 'hint', textContent: detail})))));
@@ -198,10 +198,11 @@ function drawClaude(status) {
 
 async function drawLogs() {
   const box = $('logText'), text = await api('logs');
+  $('clearLogs').disabled = !text;
   if (box.textContent === text) return;
   const following = box.scrollHeight - box.scrollTop - box.clientHeight < 40;
-  box.replaceChildren(...text.split(/(?<=\n)/).map(line =>
-    el('span', {className: / ERROR /.test(line) ? 'bad' : / WARNING /.test(line) ? 'warn' : '', textContent: line})));
+  box.replaceChildren(...(text ? text.split(/(?<=\n)/).map(line =>
+    el('span', {className: / ERROR /.test(line) ? 'bad' : / WARNING /.test(line) ? 'warn' : '', textContent: line})) : []));
   if (following) box.scrollTop = box.scrollHeight;
 }
 
@@ -276,6 +277,9 @@ for (const node of document.querySelectorAll('[data-copy]')) {
     setTimeout(() => { label(node, 'copy', text); }, 1500);
   };
 }
+$('clearLogs').addEventListener('click', () => {
+  if (confirm('Clear all logs? This cannot be undone.')) run(() => api('logs', 'DELETE'));
+});
 addEventListener('hashchange', showPage);
 new ResizeObserver(() => { if (latest && page === 'overview') drawCharts(latest); }).observe($('overview-page'));
 

@@ -70,6 +70,9 @@ export function drawModels(data, run) {
   redraw(pick, ready.map(m => m.id), () => ready.map(m => el('option', {value: m.id, textContent: m.name})));
   if (document.activeElement !== pick) pick.value = data.active;
   pick.disabled = $('go').disabled = !ready.length;
+  const fixed = active?.adjustable === false;
+  $('guidance').disabled = $('temperature').disabled = fixed;
+  $('fixedSettings').hidden = !fixed;
   $('modelLicense').textContent = ready.length ? active.license.note : 'No model is ready yet.';
 
   const downloading = data.models.find(m => m.id === data.downloading);

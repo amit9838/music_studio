@@ -18,8 +18,8 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-# Magenta RealTime 2 (Apple Silicon only). The model file only loads in the
-# mlx version that made it, so that version is fixed.
+# Magenta RealTime 2 and Stable Audio 3 (Apple Silicon only). Magenta's model file
+# only loads in the mlx version that made it, so that version is fixed.
 magenta = [
     "ai-edge-litert>=2.5",
     "mlx==0.32.1",

@@ -6,6 +6,7 @@ import soundfile as sf
 
 from server.jobs import queue
 from server.model import catalog
+from server.web import system
 
 
 def make(client, prompt="calm piano", **settings):
@@ -88,9 +89,17 @@ def test_models(client, ready):
     data = client.get("/api/models").json()
     assert data["active"] == "small-8bit"
     commercial = {m["id"] for m in data["models"] if m["license"]["commercial"]}
-    assert commercial == {"magenta-small"}
+    assert commercial == {"magenta-small", "stable-audio-small"}
     assert client.put("/api/models/active", json={"id": "small-4bit"}).status_code == 409
     assert client.put("/api/models/active", json={"id": "nope"}).status_code == 409
+
+
+def test_status_counts_servers_started_by_claude(client, monkeypatch):
+    monkeypatch.setattr(system, "_claude_processes", lambda: [(100, 50.0), (200, 30.0)])
+    monkeypatch.setattr(system.os, "cpu_count", lambda: 8)
+    status = client.get("/api/status").json()
+    assert (status["client_processes"], status["client_memory"]) == (2, 300)
+    assert status["client_cpu"] == 10
 
 
 def test_dashboard(client, ready):

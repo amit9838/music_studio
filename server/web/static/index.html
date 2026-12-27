@@ -18,7 +18,7 @@
     <a href="#overview" data-icon="overview">Overview</a>
     <a href="#library" data-icon="library">Library <span class="count" id="navTracks"></span></a>
     <a href="#models" data-icon="models">Models</a>
-    <a href="#claude" data-icon="claude">Claude</a>
+    <a href="#claude" data-icon="claude">MCP</a>
     <a href="#logs" data-icon="logs">Logs</a>
     <a href="#guide" data-icon="guide">Prompt guide</a>
   </nav>
@@ -72,6 +72,7 @@
           <input id="guidance" type="range" min="1" max="10" step="0.5">
           <label for="temperature">Variety <output id="temperatureOut"></output></label>
           <input id="temperature" type="range" min="0.1" max="2" step="0.1">
+          <p class="hint" id="fixedSettings" hidden>This model does not use prompt strength or variety.</p>
           <label for="seed">Seed</label>
           <input id="seed" type="number" min="0" max="2147483647" step="1" placeholder="Random">
           <p class="hint">Use the same model, seed and settings to repeat a clip.</p>
@@ -123,7 +124,7 @@
   </section>
 
   <section id="claude-page" class="page" hidden>
-    <h1>Claude</h1>
+    <h1>MCP</h1>
     <div class="panel narrow">
       <div class="head"><h2 class="with-dot"><span class="dot" id="mcpDot"></span>MCP server: <span id="mcpState"></span></h2><button type="button" class="primary" id="mcpToggle">Start</button></div>
       <p>Lets Claude make music through this app and share its loaded model.</p>
@@ -135,7 +136,8 @@
   </section>
 
   <section id="logs-page" class="page" hidden>
-    <div class="head"><h1>Logs</h1><button type="button" data-copy="logText" data-icon="copy">Copy logs</button></div>
+    <div class="head"><h1>Logs</h1><div class="actions"><button type="button" data-copy="logText" data-icon="copy">Copy logs</button><button type="button" class="danger" id="clearLogs" data-icon="delete">Clear logs</button></div></div>
+    <p class="hint">The latest 1,000 lines.</p>
     <pre id="logText" class="tall" tabindex="0" aria-label="Logs"></pre>
   </section>
 

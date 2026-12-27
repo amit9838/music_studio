@@ -36,6 +36,10 @@ def load(model_id: str) -> Model:
         from .magenta import Magenta
 
         return Magenta(folder)
+    if model["engine"] == "stable_audio":
+        from .stable_audio import StableAudio
+
+        return StableAudio(folder)
     from .musicgen import MusicGen
 
     return MusicGen(folder, model["decoder"], threads=GEN.threads)
