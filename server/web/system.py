@@ -4,7 +4,7 @@ import contextlib
 import os
 
 import psutil
-from fastapi import APIRouter
+from fastapi import APIRouter, HTTPException
 from fastapi.responses import PlainTextResponse
 from pydantic import BaseModel
 
@@ -83,5 +83,8 @@ def logs() -> str:
 
 
 @router.get("/prompt-guide", response_class=PlainTextResponse)
-def guide() -> str:
-    return prompt_guide()
+def guide(model: str | None = None) -> str:
+    try:
+        return prompt_guide(model)
+    except ValueError as error:
+        raise HTTPException(404, str(error)) from None

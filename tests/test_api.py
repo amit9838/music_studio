@@ -1,9 +1,11 @@
 import io
+import re
 
 import pytest
 import soundfile as sf
 
 from server.jobs import queue
+from server.model import catalog
 
 
 def make(client, prompt="calm piano", **settings):
@@ -92,6 +94,20 @@ def test_dashboard(client, ready):
     assert "MusicGen Small 8-bit" in guide
     assert "Default 10." in guide
     assert "{model}" not in guide
+
+
+@pytest.mark.parametrize("model_id", catalog.MODELS)
+def test_every_model_has_a_guide(client, model_id):
+    guide = client.get("/api/prompt-guide", params={"model": model_id}).text
+    assert catalog.MODELS[model_id]["name"] in guide
+    assert not re.search(r"\{\w+\}", guide), "a placeholder was not filled in"
+    assert ("Drums are a switch" in guide) == (model_id == "magenta-small")
+
+
+def test_guide_follows_the_model_in_use(client, ready, monkeypatch):
+    monkeypatch.setattr(catalog, "active", lambda: "magenta-small")
+    assert "Drums are a switch" in client.get("/api/prompt-guide").text
+    assert client.get("/api/prompt-guide", params={"model": "nope"}).status_code == 404
 
 
 def test_mcp_switch(client):

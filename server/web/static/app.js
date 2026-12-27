@@ -8,7 +8,7 @@ const PAGES = ['overview', 'library', 'models', 'claude', 'logs', 'guide'];
 const HISTORY = 5 * 60 * 1000;
 const SETTINGS = ['seconds', 'guidance', 'temperature'];
 const memory = [];
-let page = 'overview', timer, latest = null, turn = 0;
+let page = 'overview', timer, latest = null, turn = 0, guideChoice = '', guideShown = '';
 
 /** Do something, report a problem if there is one, then update the page. */
 async function run(action) {
@@ -54,6 +54,24 @@ function draw() {
   drawClaude(status);
   $('disk').textContent = `Models use ${bytes(status.model_disk)} of disk space.`;
   if (page === 'overview') drawCharts(latest);
+  if (page === 'guide') drawGuide(models);
+}
+
+/** Show the guide for the chosen model, or for the one in use. */
+async function drawGuide({models, active}) {
+  const pick = $('guidePick'), wanted = guideChoice || active;
+  redraw(pick, [models.map(m => m.id), active], () => models.map(m =>
+    el('option', {value: m.id, textContent: m.name + (m.id === active ? ' (in use)' : '')})));
+  pick.value = wanted;
+  if (guideShown === wanted) return;
+  guideShown = wanted;
+  try {
+    const text = await api('prompt-guide?model=' + wanted);
+    if (guideShown === wanted) $('guideText').textContent = text;
+  } catch (error) {
+    guideShown = '';
+    showError(error.message);
+  }
 }
 
 function drawTiles({jobs, tracks, models, status}) {
@@ -117,9 +135,9 @@ function showPage() {
     else link.removeAttribute('aria-current');
   }
   scrollTo(0, 0);
+  guideChoice = guideShown = '';  // start from the model in use
   draw();
   update();
-  if (page === 'guide') api('prompt-guide').then(text => { $('guideText').textContent = text; }).catch(error => showError(error.message));
 }
 
 function showSettings() {
@@ -149,6 +167,7 @@ $('form').addEventListener('submit', async event => {
   }));
 });
 $('modelPick').addEventListener('change', () => run(() => api('models/active', 'PUT', {id: $('modelPick').value})));
+$('guidePick').addEventListener('change', () => { guideChoice = $('guidePick').value; draw(); });
 for (const id of ['search', 'commercial']) $(id).addEventListener('input', draw);
 for (const node of document.querySelectorAll('[data-copy]')) {
   const label = node.textContent;

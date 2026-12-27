@@ -31,10 +31,22 @@ Describe how the music sounds, separated by commas:
 - Conflicting descriptions, or long lists of instruments.
 
 ## Examples
+Moods and scenes:
 - Warm lo-fi hip hop, mellow piano, soft drums, vinyl crackle, slow tempo, relaxed
-- Upbeat 80s synth-pop, bright synth lead, punchy drums, driving bass, 120 bpm, energetic
-- Epic orchestral film score, sweeping strings, deep drums, brass, medium tempo, triumphant
 - Gentle acoustic folk, fingerpicked guitar, light percussion, calm and hopeful, slow tempo
+- Slow ambient, soft synth pads, deep sub bass, spacious reverb, peaceful
+- Smoky late-night jazz, muted trumpet, upright bass, soft brushed drums, slow tempo
+
+Energy:
+- Upbeat 80s synth-pop, bright synth lead, punchy drums, driving bass, 120 bpm, energetic
+- Funky disco, slap bass, rhythm guitar, tight drums, 115 bpm, joyful
+- Heavy rock, distorted guitar riff, loud drums, bass guitar, fast tempo, aggressive
+
+Film, games and video:
+- Epic orchestral film score, sweeping strings, deep drums, brass, medium tempo, triumphant
+- Tense thriller score, low strings, ticking percussion, slow tempo, dark
+- Retro 8-bit video game music, bright square wave melody, simple drums, fast tempo, playful
+- Clean corporate background music, light piano, soft plucked synth, medium tempo, optimistic
 
 ## Reply format
 Reply with only this JSON:

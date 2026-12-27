@@ -65,7 +65,7 @@ Tests use a temporary folder and a fake model, so they need no downloads. Plain
     main.py                starts the web app, MCP server or a model download
     pyproject.toml         packages and tool settings (exact versions in uv.lock)
     config.toml            port, folders and generation defaults
-    prompt_guide.md        text to give other AI models so they can write prompts
+    prompt_guides/         text to give other AI models so they can write prompts, per kind of model
     server/
       config.py            reads config.toml
       logs.py              shared log file

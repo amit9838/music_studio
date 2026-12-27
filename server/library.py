@@ -31,6 +31,7 @@ Track = dict[str, Any]
 def _prepare(path: Path) -> None:
     """Create or upgrade the database, once per process."""
     with closing(sqlite3.connect(path, timeout=10)) as db, db:
+        db.execute("BEGIN IMMEDIATE")  # others wait here until the setup is done
         db.execute(
             "CREATE TABLE IF NOT EXISTS tracks (id TEXT PRIMARY KEY, prompt TEXT, seconds REAL, "
             "seed INTEGER, guidance REAL, temperature REAL, file TEXT, created REAL, "
