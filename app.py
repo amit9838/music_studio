@@ -11,6 +11,7 @@ from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse
 from pydantic import BaseModel
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
+import download_model
 import server
 import studio
 
@@ -69,6 +70,17 @@ def index():
 @app.get("/api/config")
 def config():
     return studio.GEN
+
+
+@app.get("/api/model")
+def model():
+    return download_model.status()
+
+
+@app.post("/api/model/download", status_code=202)
+def start_model_download():
+    download_model.start()
+    return download_model.status()
 
 
 @app.get("/api/jobs")

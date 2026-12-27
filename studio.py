@@ -24,6 +24,7 @@ AUDIO_DIR = DATA_DIR / "audio"
 AUDIO_DIR.mkdir(parents=True, exist_ok=True)
 LOG_FILE = DATA_DIR / "music.log"
 log = logging.getLogger("musicgen")
+log.addHandler(logging.NullHandler())
 
 FIELDS = ("id", "prompt", "seconds", "seed", "guidance", "temperature",
           "file", "created", "took_seconds")
@@ -124,6 +125,10 @@ class Studio:
             raise ValueError("guidance must be between 1 and 10")
         if not 0.1 <= temperature <= 2:
             raise ValueError("temperature must be between 0.1 and 2")
+        import download_model  # imported here because it uses this module
+        if not download_model.installed():
+            raise ValueError("The music model is not downloaded. Press Download in the web UI, or run: "
+                             f"cd '{ROOT}' && .venv/bin/python download_model.py")
         job = {"id": uuid.uuid4().hex[:8], "status": "queued", "progress": 0,
                "prompt": prompt, "seconds": seconds,
                "seed": random.randrange(2**31) if seed is None else seed,

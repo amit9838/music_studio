@@ -26,10 +26,10 @@ Tools: `generate_music`, `check_music`, `list_music`, `prompt_guide`.
 
     uv venv --python 3.11 .venv
     uv pip install -r requirements.txt
-    mkdir -p models/musicgen-small && cd models/musicgen-small
-    for f in tokenizer.json onnx/{decoder_model_merged,text_encoder,encodec_decode}_quantized.onnx; do
-      curl -fLO "https://huggingface.co/Xenova/musicgen-small/resolve/main/$f"
-    done
+    .venv/bin/python download_model.py
+
+The last step downloads the model (about 600 MB). You can also skip it and press
+Download in the web UI. Interrupted downloads continue where they stopped.
 
 ## Files
 
@@ -40,6 +40,7 @@ Tools: `generate_music`, `check_music`, `list_music`, `prompt_guide`.
 | `data/music.log` | Log shared by the web app and MCP server |
 | `prompt_guide.md` | Text to give other AI models so they can write prompts |
 | `models/musicgen-small/` | Model files from huggingface.co/Xenova/musicgen-small |
+| `download_model.py` | Downloads and checks the model files |
 | `musicgen.py` | Generates audio |
 | `studio.py` | Settings, library and queue |
 | `app.py`, `static/index.html` | Web UI |
