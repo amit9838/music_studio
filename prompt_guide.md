@@ -1,0 +1,37 @@
+# How to write prompts for this music generator
+
+You are writing input for MusicGen Small, a text-to-music model. It turns one short English description into one instrumental audio clip.
+
+## Input
+- prompt (text, required): 1 to 500 characters, in English. One or two descriptive phrases work best.
+- seconds (number, optional): 1 to {max_seconds}. Default {default_seconds}.
+- seed (whole number, optional): the same seed, prompt and settings give the same clip.
+
+## Output
+One mono 32 kHz WAV file.
+
+## What to put in the prompt
+Describe how the music sounds, separated by commas:
+1. Genre or style: lo-fi hip hop, 80s synth-pop, orchestral film score
+2. Two to four main instruments: mellow piano, soft drums, upright bass
+3. Mood or energy: calm, dark, triumphant
+4. Tempo: slow, medium tempo, fast, or a number such as 120 bpm (approximate)
+5. Optional texture: warm vinyl sound, spacious reverb, clean recording
+
+## What to avoid
+- Vocals, lyrics or spoken words. The model cannot sing.
+- Negatives such as "no drums". They can add the thing you name. Describe only what should be heard.
+- Song structure or timing such as "verse, then chorus" or "drop at 0:15". The model does not follow it.
+- Stories, or images with no sound in them. Turn "a lonely city at night" into "slow, moody jazz, muted trumpet, soft brushed drums".
+- Artist or song names. Describe the sound instead.
+- Conflicting descriptions, or long lists of instruments.
+
+## Examples
+- Warm lo-fi hip hop, mellow piano, soft drums, vinyl crackle, slow tempo, relaxed
+- Upbeat 80s synth-pop, bright synth lead, punchy drums, driving bass, 120 bpm, energetic
+- Epic orchestral film score, sweeping strings, deep drums, brass, medium tempo, triumphant
+- Gentle acoustic folk, fingerpicked guitar, light percussion, calm and hopeful, slow tempo
+
+## Reply format
+Reply with only this JSON:
+{"prompt": "warm lo-fi hip hop, mellow piano, soft drums, slow tempo", "seconds": {default_seconds}}

@@ -1,5 +1,6 @@
 """Settings, track library and generation queue shared by the web UI and MCP server."""
 import fcntl
+import logging
 import queue
 import random
 import re
@@ -21,6 +22,8 @@ MODEL_DIR = ROOT / CONFIG["paths"]["model"]
 DATA_DIR = ROOT / CONFIG["paths"]["data"]
 AUDIO_DIR = DATA_DIR / "audio"
 AUDIO_DIR.mkdir(parents=True, exist_ok=True)
+LOG_FILE = DATA_DIR / "music.log"
+log = logging.getLogger("musicgen")
 
 FIELDS = ("id", "prompt", "seconds", "seed", "guidance", "temperature",
           "file", "created", "took_seconds")
@@ -28,6 +31,33 @@ FIELDS = ("id", "prompt", "seconds", "seed", "guidance", "temperature",
 
 class Cancelled(Exception):
     pass
+
+
+def setup_logging(source):
+    """Write to the shared log file. source names the process: web or mcp."""
+    if LOG_FILE.exists() and LOG_FILE.stat().st_size > 1_000_000:
+        LOG_FILE.replace(LOG_FILE.with_suffix(".old.log"))
+    handler = logging.FileHandler(LOG_FILE, encoding="utf-8")
+    handler.setFormatter(logging.Formatter(
+        f"%(asctime)s [{source}] %(levelname)s %(message)s", "%Y-%m-%d %H:%M:%S"))
+    log.addHandler(handler)
+    log.setLevel(logging.INFO)
+    log.propagate = False
+
+
+def read_log(lines=200):
+    if not LOG_FILE.exists():
+        return ""
+    with open(LOG_FILE, "rb") as f:
+        f.seek(max(0, LOG_FILE.stat().st_size - 100_000))
+        return "\n".join(f.read().decode("utf-8", "replace").splitlines()[-lines:])
+
+
+def prompt_guide():
+    text = (ROOT / "prompt_guide.md").read_text()
+    for key in ("max_seconds", "default_seconds"):
+        text = text.replace("{" + key + "}", str(GEN[key]))
+    return text
 
 
 def _db():
@@ -64,6 +94,7 @@ def delete_track(track_id):
     Path(track["path"]).unlink(missing_ok=True)
     with closing(_db()) as db, db:
         db.execute("DELETE FROM tracks WHERE id = ?", (track_id,))
+    log.info("%s deleted", track_id)
     return True
 
 
@@ -72,6 +103,7 @@ class Studio:
 
     def __init__(self):
         self.jobs = {}
+        self.model_loaded = False
         self._events = {}
         self._pending = queue.Queue()
         self._start_lock = threading.Lock()
@@ -99,6 +131,7 @@ class Studio:
         self.jobs[job["id"]] = job
         self._events[job["id"]] = threading.Event()
         self._pending.put(job)
+        log.info("%s queued: %gs, seed %s, %r", job["id"], seconds, job["seed"], prompt)
         with self._start_lock:
             if self._thread is None:
                 self._thread = threading.Thread(target=self._work, daemon=True)
@@ -123,6 +156,8 @@ class Studio:
                 job = self._pending.get(timeout=GEN["idle_unload_seconds"] if model else None)
             except queue.Empty:
                 model = None
+                self.model_loaded = False
+                log.info("Model unloaded after being idle")
                 continue
             try:
                 self._check(job)
@@ -138,13 +173,19 @@ class Studio:
                     job["status"] = "running"
                     if model is None:
                         from musicgen import MusicGen
+                        started = time.monotonic()
                         model = MusicGen(MODEL_DIR, threads=GEN["threads"])
+                        self.model_loaded = True
+                        log.info("Model loaded in %.1fs", time.monotonic() - started)
                     self._generate(model, job)
                 job["status"] = "done"
+                log.info("%s done in %ss: %s", job["id"], job["took_seconds"], job["file"])
             except Cancelled:
                 job["status"] = "cancelled"
+                log.info("%s cancelled", job["id"])
             except Exception as exc:
                 job.update(status="failed", error=f"{type(exc).__name__}: {exc}")
+                log.exception("%s failed", job["id"])
             finally:
                 self._events[job["id"]].set()
 

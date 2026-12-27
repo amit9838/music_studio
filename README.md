@@ -11,9 +11,25 @@ Open http://127.0.0.1:8000. The JSON API is documented at /docs.
 
 ## Claude
 
-`.mcp.json` registers the `musicgen` server for Claude Code in this folder.
+There are two ways to connect. You only need one.
+
+**Claude starts it.** `.mcp.json` registers the `musicgen` server for Claude Code in this folder.
 Restart Claude Code, approve the server, then ask for a clip.
-Tools: `generate_music`, `check_music`, `list_music`.
+
+**The web app hosts it.** Press Start on the dashboard, then run the command shown there.
+Claude and the web UI then share one loaded model, which uses less memory.
+Set `start_mcp = true` in `config.toml` to start it with the app.
+
+Tools: `generate_music`, `check_music`, `list_music`, `prompt_guide`.
+
+## Install from scratch
+
+    uv venv --python 3.11 .venv
+    uv pip install -r requirements.txt
+    mkdir -p models/musicgen-small && cd models/musicgen-small
+    for f in tokenizer.json onnx/{decoder_model_merged,text_encoder,encodec_decode}_quantized.onnx; do
+      curl -fLO "https://huggingface.co/Xenova/musicgen-small/resolve/main/$f"
+    done
 
 ## Files
 
@@ -21,6 +37,8 @@ Tools: `generate_music`, `check_music`, `list_music`.
 |---|---|
 | `config.toml` | Port, folders and generation defaults |
 | `data/music.db`, `data/audio/` | Track details and WAV files |
+| `data/music.log` | Log shared by the web app and MCP server |
+| `prompt_guide.md` | Text to give other AI models so they can write prompts |
 | `models/musicgen-small/` | Model files from huggingface.co/Xenova/musicgen-small |
 | `musicgen.py` | Generates audio |
 | `studio.py` | Settings, library and queue |

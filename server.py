@@ -1,4 +1,7 @@
-"""MCP server: generate short instrumental clips locally with MusicGen Small."""
+"""MCP server: generate short instrumental clips locally with MusicGen Small.
+
+Claude can start this file itself (stdio), or app.py can serve the same tools at /mcp.
+"""
 import asyncio
 
 from mcp.server.fastmcp import FastMCP
@@ -41,10 +44,18 @@ async def check_music(id: str) -> dict:
 
 
 @mcp.tool()
+def prompt_guide() -> str:
+    """Explain what input the music model takes and how to write good prompts for it."""
+    return studio.prompt_guide()
+
+
+@mcp.tool()
 def list_music() -> list[dict]:
     """List saved tracks, newest first, including ones made in the web UI."""
     return studio.list_tracks()
 
 
 if __name__ == "__main__":
+    studio.setup_logging("mcp")
+    studio.log.info("MCP server started by a client (stdio)")
     mcp.run()
