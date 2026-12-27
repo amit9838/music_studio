@@ -3,9 +3,14 @@ import {$, api, button, bytes, el, redraw} from './util.js';
 
 export const usable = model => model.installed && !model.install;
 
+/** Whether a model is being mounted or unmounted, or is about to be. */
+export const switching = mount => mount.state.endsWith('ing') || Boolean(mount.next && mount.next !== mount.model);
+
 function state(model, data) {
   if (data.downloading === model.id) return 'Downloading';
-  if (data.active === model.id && usable(model)) return data.loaded === model.id ? 'In use, loaded in memory' : 'In use';
+  const {mount} = data;
+  if (mount.state !== 'unmounted' && mount.model === model.id) return {mounted: 'Mounted', mounting: 'Mounting', unmounting: 'Unmounting'}[mount.state];
+  if (mount.next === model.id) return 'Mounting next';
   return model.installed ? 'Downloaded' : 'Not downloaded';
 }
 
@@ -15,15 +20,21 @@ function card(model, data, run) {
   const change = (path, method, body) => () => run(() => api('models' + path, method, body));
   const actions = el('div', {className: 'actions'});
   if (busy) actions.append(button('Cancel', change('/cancel-download', 'POST')));
-  if (usable(model) && data.active !== model.id) actions.append(button('Use this model', change('/active', 'PUT', {id: model.id}), 'primary'));
+  const {mount} = data;
+  const mounted = mount.state === 'mounted' && mount.model === model.id;
+  if (usable(model) && !mounted) {
+    const node = button('Mount', change('/active', 'PUT', {id: model.id}), 'primary');
+    node.disabled = switching(mount);
+    actions.append(node);
+  }
   if (!data.downloading) {
     if (!model.installed) actions.append(button(model.frees ? 'Continue download' : 'Download', change(`/${model.id}/download`, 'POST'), 'primary'));
-    if (data.loaded === model.id) actions.append(button('Unload from memory', change('/unload', 'POST')));
+    if (mounted) actions.append(button('Unmount', change('/unmount', 'POST')));
     if (model.frees) actions.append(button('Delete', () => {
       if (confirm(`Delete ${model.name}? This frees ${bytes(model.frees)}. You can download it again later.`)) change('/' + model.id, 'DELETE')();
     }, 'danger'));
   }
-  const node = el('article', {className: 'panel model' + (data.active === model.id && usable(model) ? ' active' : '')},
+  const node = el('article', {className: 'panel model' + (mounted ? ' active' : '')},
     el('div', {className: 'head'}, el('h2', {textContent: model.name}), el('span', {className: 'hint', textContent: state(model, data)})),
     el('p', {textContent: model.about}),
     el('ul', {}, ...model.skills.map(skill => el('li', {textContent: skill}))),
@@ -39,7 +50,7 @@ function card(model, data, run) {
 
 export function drawModels(data, run) {
   const host = $('modelList');
-  const shape = [data.active, data.loaded, data.downloading, data.models.map(m => [m.installed, m.install, m.frees > 0])];
+  const shape = [data.active, data.mount, data.downloading, data.models.map(m => [m.installed, m.install, m.frees > 0])];
   redraw(host, shape, () => data.models.map(m => card(m, data, run)));
   data.models.forEach((m, i) => {
     const here = m.done ? `, ${bytes(m.done)} already here` : '';

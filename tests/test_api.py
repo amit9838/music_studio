@@ -70,7 +70,7 @@ def test_failure_is_reported_and_dismissed(client, ready):
 def test_cancel_and_busy_model(client, ready):
     job = client.post("/api/jobs", json={"prompt": "slow", "seconds": 1}).json()
     assert client.delete("/api/models/small-8bit").status_code == 409
-    assert client.post("/api/models/unload").status_code == 409
+    assert client.post("/api/models/unmount").status_code == 409
     assert client.delete(f"/api/jobs/{job['id']}").status_code == 204
     assert queue.wait(job["id"], 5)["status"] == "cancelled"
     assert client.get("/api/tracks").json() == []

@@ -1,6 +1,6 @@
 // Starts the page: navigation, live updates and the form for new clips.
 import {barChart, blank, lineChart} from './charts.js';
-import {drawModels, usable} from './models.js';
+import {drawModels, switching, usable} from './models.js';
 import {drawJobs, drawTracks} from './tracks.js';
 import {$, api, bytes, el, redraw, seconds, showError} from './util.js';
 
@@ -8,12 +8,30 @@ const PAGES = ['overview', 'library', 'models', 'claude', 'logs', 'guide'];
 const HISTORY = 5 * 60 * 1000;
 const SETTINGS = ['seconds', 'guidance', 'temperature'];
 const memory = [];
-let page = 'overview', timer, latest = null, turn = 0, guideChoice = '', guideShown = '';
+let page = 'overview', timer, latest = null, turn = 0, guideChoice = '', guideShown = '', guideMounted = '', showMounting = false;
 
 /** Do something, report a problem if there is one, then update the page. */
 async function run(action) {
   let problem = '';
-  try { await action(); } catch (error) { problem = error.message; }
+  try {
+    const before = latest?.models.mount;
+    const result = await action();
+    if (latest && result?.mount) {
+      // A quick switch can be over before the reply arrives, so show each step briefly anyway.
+      if (before.state === 'mounted' && result.mount.model && result.mount.model !== before.model) {
+        result.mount = {...result.mount, state: 'unmounting', model: before.model, next: result.active};
+      }
+      if (switching(result.mount)) {
+        showMounting = true;
+        latest.models = result;
+        draw();
+        clearTimeout(timer);
+        turn++;
+        timer = setTimeout(update, 400);
+        return showError('');
+      }
+    }
+  } catch (error) { problem = error.message; }
   await update();
   showError(problem);
 }
@@ -26,13 +44,16 @@ async function update() {
     const [jobs, tracks, models, status] = await Promise.all(['jobs', 'tracks', 'models', 'status'].map(path => api(path)));
     if (mine !== turn) return;  // a newer update has started
     if (!latest) showError('');
+    if (showMounting && models.mount.state === 'mounted' && !models.mount.next) models.mount.state = 'mounting';
+    showMounting = false;
     latest = {jobs, tracks, models, status};
     const now = Date.now();
     memory.push({time: now, value: status.app_memory});
     while (memory[0].time < now - HISTORY) memory.shift();
     draw();
     if (page === 'logs') await drawLogs();
-    if (models.downloading || jobs.some(j => j.status !== 'failed')) delay = 1000;
+    if (switching(models.mount)) delay = 400;
+    else if (models.downloading || jobs.some(j => j.status !== 'failed')) delay = 1000;
   } catch (error) {
     if (mine !== turn) return;
     latest = null;
@@ -48,6 +69,8 @@ function draw() {
   const {jobs, tracks, models, status} = latest;
   drawModels(models, run);
   if (models.error) showError('Download failed: ' + models.error);
+  if (models.mount.error) showError('Could not mount the model. ' + models.mount.error);
+  drawMount(latest);
   drawJobs(jobs, run);
   drawTracks({tracks, models: models.models}, {run, reuse});
   drawTiles(latest);
@@ -57,14 +80,22 @@ function draw() {
   if (page === 'guide') drawGuide(models);
 }
 
-/** Show the guide for the chosen model, or for the one in use. */
-async function drawGuide({models, active}) {
-  const pick = $('guidePick'), wanted = guideChoice || active;
-  redraw(pick, [models.map(m => m.id), active], () => models.map(m =>
-    el('option', {value: m.id, textContent: m.name + (m.id === active ? ' (in use)' : '')})));
+/** Show the guide for the mounted model, or for another one picked on the page. */
+async function drawGuide({models, mount}) {
+  const mounted = mount.next || mount.model || '';
+  if (mounted !== guideMounted) guideChoice = '';  // follow a newly mounted model
+  guideMounted = mounted;
+  const pick = $('guidePick'), wanted = guideChoice || mounted;
+  redraw(pick, [models.map(m => m.id), mounted, !wanted], () => [
+    ...(wanted ? [] : [el('option', {value: '', textContent: 'Select a model', disabled: true})]),
+    ...models.map(m => el('option', {value: m.id, textContent: m.name + (m.id === mounted ? ' (mounted)' : '')})),
+  ]);
   pick.value = wanted;
+  $('guideEmpty').hidden = Boolean(wanted);
+  $('guideText').hidden = $('guideCopy').hidden = !wanted;
   if (guideShown === wanted) return;
   guideShown = wanted;
+  if (!wanted) return;
   try {
     const text = await api('prompt-guide?model=' + wanted);
     if (guideShown === wanted) $('guideText').textContent = text;
@@ -74,17 +105,40 @@ async function drawGuide({models, active}) {
   }
 }
 
-function drawTiles({jobs, tracks, models, status}) {
+/** One short description of what the studio is doing, for the sidebar and the first tile. */
+function studioState({jobs, models}) {
+  const {state, model, next} = models.mount;
+  const name = id => models.models.find(m => m.id === id)?.name;
   const running = jobs.find(j => j.status === 'running');
-  const active = models.models.find(m => m.id === models.active);
-  const ready = usable(active);
+  if (state === 'unmounting' || state === 'mounting') return {dot: 'busy', text: state === 'mounting' ? 'Mounting' : 'Unmounting', detail: name(model)};
+  if (running) return {dot: 'busy', text: `Generating ${running.progress}%`, detail: next && next !== model ? `Then switches to ${name(next)}` : name(model) || ''};
+  if (next && next !== model) return {dot: 'busy', text: model ? 'Unmounting' : 'Mounting', detail: name(model || next)};
+  if (state === 'mounted') return {dot: 'on', text: 'Ready', detail: name(model)};
+  return {dot: 'off', text: 'Not ready', detail: models.models.some(usable) ? 'Mount a model' : 'Download a model'};
+}
+
+function drawMount({jobs, models}) {
+  const {dot, text} = studioState({jobs, models});
+  $('dot').className = 'dot ' + dot;
+  if ($('sideState').textContent !== text) $('sideState').textContent = text;
+  const pick = $('mountPick'), ready = models.models.filter(usable), {state, model, next} = models.mount;
+  const current = next || (state === 'unmounted' ? '' : model);
+  redraw(pick, [ready.map(m => m.id), !current], () => [
+    ...(current ? [] : [el('option', {value: '', textContent: 'Mount a model', disabled: true})]),
+    ...ready.map(m => el('option', {value: m.id, textContent: m.name})),
+  ]);
+  pick.value = current;
+  pick.disabled = switching(models.mount);
+  pick.hidden = !ready.length;
+  $('mountDownload').hidden = ready.length > 0;
+}
+
+function drawTiles({jobs, tracks, models, status}) {
+  const studio = studioState({jobs, models});
   const licensed = new Set(models.models.filter(m => m.license.commercial).map(m => m.id));
   const commercial = tracks.filter(t => licensed.has(t.model)).length;
-  const state = running ? `Generating ${running.progress}%` : ready ? 'Ready' : 'No model';
-  $('sideState').textContent = state;
-  $('dot').className = 'dot' + (running ? ' busy' : ready ? ' on' : ' off');
   const tiles = [
-    ['Studio', state, ready ? active.name + (status.model_loaded ? ', loaded' : '') : 'Download one to start'],
+    ['Studio', studio.text, studio.detail],
     ['Tracks', tracks.length, `${commercial} for commercial use`],
     ['Speed', status.seconds_per_music_second ? seconds(status.seconds_per_music_second) : 'No clips yet', 'per second of music, last 20 clips'],
     ['App memory', bytes(status.app_memory), `${bytes(status.system_memory_free)} free of ${bytes(status.system_memory_total)}`],
@@ -135,7 +189,7 @@ function showPage() {
     else link.removeAttribute('aria-current');
   }
   scrollTo(0, 0);
-  guideChoice = guideShown = '';  // start from the model in use
+  guideChoice = guideShown = '';  // start from the mounted model
   draw();
   update();
 }
@@ -166,7 +220,15 @@ $('form').addEventListener('submit', async event => {
     ...Object.fromEntries(SETTINGS.map(name => [name, +$(name).value])),
   }));
 });
-$('modelPick').addEventListener('change', () => run(() => api('models/active', 'PUT', {id: $('modelPick').value})));
+for (const id of ['modelPick', 'mountPick']) {
+  $(id).addEventListener('change', () => run(() => api('models/active', 'PUT', {id: $(id).value})));
+}
+$('theme').addEventListener('change', event => {
+  document.documentElement.dataset.theme = event.target.value;
+  try { localStorage.setItem('theme', event.target.value); } catch { /* the choice lasts until the page closes */ }
+});
+const theme = document.documentElement.dataset.theme;
+($('theme').querySelector(`[value="${theme}"]`) || $('theme').querySelector('input')).checked = true;
 $('guidePick').addEventListener('change', () => { guideChoice = $('guidePick').value; draw(); });
 for (const id of ['search', 'commercial']) $(id).addEventListener('input', draw);
 for (const node of document.querySelectorAll('[data-copy]')) {

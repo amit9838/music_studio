@@ -1,4 +1,4 @@
-"""API for managing models: download, choose, unload and delete."""
+"""API for managing models: download, mount, unmount and delete."""
 
 from collections.abc import Callable
 
@@ -29,7 +29,7 @@ def models() -> dict:
     active = catalog.active()
     return download.state() | {
         "active": active,
-        "loaded": queue.loaded,
+        "mount": queue.mount_state(),
         "models": [
             {
                 **catalog.describe(model_id),
@@ -48,14 +48,15 @@ def models() -> dict:
 
 @router.put("/active")
 def set_active(choice: ActiveModel) -> dict:
-    result = _attempt(catalog.set_active, choice.id)
+    """Choose this model for new clips and mount it."""
+    _attempt(catalog.set_active, choice.id)
     log.info("Active model: %s", choice.id)
-    return result
+    return _attempt(queue.mount, choice.id)
 
 
-@router.post("/unload")
-def unload() -> dict:
-    return _attempt(queue.unload)
+@router.post("/unmount")
+def unmount() -> dict:
+    return _attempt(queue.unmount)
 
 
 @router.post("/cancel-download")
@@ -72,6 +73,9 @@ def start_download(model_id: str) -> dict:
 def delete(model_id: str) -> dict:
     if queue.uses(model_id):
         raise HTTPException(409, "This model is making a clip. Try again when it finishes.")
+    mount = queue.mount_state()
+    if mount["next"] == model_id or (mount["state"], mount["model"]) == ("mounting", model_id):
+        raise HTTPException(409, "This model is being mounted. Try again in a moment.")
     if queue.loaded == model_id:
-        _attempt(queue.unload)
+        _attempt(queue.unmount)
     return _attempt(download.delete, model_id)

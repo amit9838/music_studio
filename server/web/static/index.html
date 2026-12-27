@@ -4,6 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Music Studio</title>
+<script>
+  // Runs before the first paint, so the page never flashes in the wrong theme.
+  try { document.documentElement.dataset.theme = localStorage.getItem('theme') || 'auto'; } catch {}
+</script>
 <link rel="stylesheet" href="/static/style.css">
 <script type="module" src="/static/app.js"></script>
 </head>
@@ -18,7 +22,18 @@
     <a href="#logs">Logs</a>
     <a href="#guide">Prompt guide</a>
   </nav>
-  <p class="side-status" role="status"><span class="dot" id="dot"></span><span id="sideState">Connecting</span></p>
+  <div class="mount">
+    <label for="mountPick">Mounted model</label>
+    <select id="mountPick" disabled></select>
+    <a id="mountDownload" href="#models" hidden>Download a model</a>
+    <p class="side-status" role="status"><span class="dot" id="dot"></span><span id="sideState">Connecting</span></p>
+  </div>
+  <fieldset class="theme" id="theme">
+    <legend class="sr">Theme</legend>
+    <label><input type="radio" name="theme" value="auto"><span>Auto</span></label>
+    <label><input type="radio" name="theme" value="light"><span>Light</span></label>
+    <label><input type="radio" name="theme" value="dark"><span>Dark</span></label>
+  </fieldset>
 </aside>
 
 <main>
@@ -94,7 +109,7 @@
 
   <section id="models-page" class="page" hidden>
     <h1>Models</h1>
-    <p class="hint lead">The model in use makes clips here and in Claude. Deleting a model keeps your tracks. <span id="disk"></span></p>
+    <p class="hint lead">Only one model is mounted at a time. Your choice also applies to Claude. Deleting a model keeps your tracks. <span id="disk"></span></p>
     <div id="modelList" class="models"></div>
   </section>
 
@@ -116,12 +131,13 @@
   </section>
 
   <section id="guide-page" class="page" hidden>
-    <div class="head"><h1>Prompt guide</h1><button type="button" class="primary" data-copy="guideText">Copy guide</button></div>
+    <div class="head"><h1>Prompt guide</h1><button type="button" class="primary" id="guideCopy" data-copy="guideText">Copy guide</button></div>
     <p class="hint lead">Paste this into any AI assistant, then ask it for music prompts. Each model needs its own kind of prompt.</p>
     <div class="filters">
       <label for="guidePick">Guide for</label>
       <select id="guidePick"></select>
     </div>
+    <p class="blank" id="guideEmpty" hidden>Select a model to see its guide.</p>
     <pre id="guideText"></pre>
   </section>
 </main>

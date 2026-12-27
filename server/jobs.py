@@ -42,8 +42,12 @@ class JobQueue:
         self.jobs: dict[str, Job] = {}
         self.loaded: str | None = None  # id of the model in memory
         self._model: engine.Model | None = None
+        self._step = ("unmounted", None)  # what is happening, and to which model
+        self._next: str | None = None  # model waiting to be mounted
+        self._mount_error: str | None = None
         self._events: dict[str, threading.Event] = {}
-        self._pending: Queue[Job | None] = Queue()
+        # A job to run, the id of a model to mount, or None to unmount.
+        self._pending: Queue[Job | str | None] = Queue()
         self._start_lock = threading.Lock()
         self._thread: threading.Thread | None = None
 
@@ -87,13 +91,16 @@ class JobQueue:
         }
         self.jobs[job["id"]] = job
         self._events[job["id"]] = threading.Event()
-        self._pending.put(job)
+        self._enqueue(job)
         log.info("%s queued: %gs, %s, seed %s, %r", job["id"], seconds, model_id, seed, prompt)
+        return job
+
+    def _enqueue(self, item: Job | str | None) -> None:
+        self._pending.put(item)
         with self._start_lock:
             if self._thread is None:
                 self._thread = threading.Thread(target=self._work, daemon=True)
                 self._thread.start()
-        return job
 
     def wait(self, job_id: str, timeout: float) -> Job:
         self._events[job_id].wait(timeout)
@@ -112,23 +119,54 @@ class JobQueue:
             j["model"] == model_id and j["status"] in UNFINISHED for j in list(self.jobs.values())
         )
 
-    def unload(self) -> None:
+    def mount_state(self) -> dict:
+        """The step is mounted, unmounting, mounting or unmounted."""
+        step, model_id = self._step
+        return {
+            "state": step,
+            "model": model_id,
+            "next": self._next,
+            "error": self._mount_error,
+        }
+
+    def mount(self, model_id: str) -> None:
+        """Put this model in memory, after any clips already queued. The old one goes first."""
+        if reason := catalog.problem(model_id):
+            raise ValueError(reason)
+        self._mount_error = None
+        self._next = model_id
+        self._enqueue(model_id)
+
+    def unmount(self) -> None:
         """Free the model's memory now instead of waiting for the idle timeout."""
         if any(self.uses(m) for m in catalog.MODELS):
             raise ValueError("A clip is being made. Try again when it finishes.")
-        if self.loaded:
-            self._pending.put(None)
+        self._next = None
+        self._enqueue(None)
 
     def _work(self) -> None:
         while True:
             try:
-                job = self._pending.get(timeout=GEN.idle_unload_seconds if self._model else None)
+                item = self._pending.get(timeout=GEN.idle_unload_seconds if self._model else None)
             except Empty:
-                job = None
-            if job is None:  # idle for a while, or asked to unload
+                item = None
+            if item is None:  # idle for a while, or asked to unmount
                 self._release_model()
+            elif isinstance(item, str):
+                self._mount(item)
             else:
-                self._run(job)
+                self._run(item)
+
+    def _mount(self, model_id: str) -> None:
+        if model_id != self._next:
+            return  # another model was chosen since, or this one is already done
+        try:
+            self._load_model(model_id)
+        except Exception as exc:
+            self._mount_error = f"{type(exc).__name__}: {exc}"
+            log.exception("Could not mount %s", model_id)
+        if self._next == model_id:
+            self._next = None
 
     def _run(self, job: Job) -> None:
         try:
@@ -164,16 +202,25 @@ class JobQueue:
         if self.loaded == model_id:
             return
         self._release_model()  # free the old model before loading another
+        self._step = ("mounting", model_id)
         started = time.monotonic()
-        self._model = engine.load(model_id)
+        try:
+            self._model = engine.load(model_id)
+        except Exception:
+            self._step = ("unmounted", None)
+            raise
         self.loaded = model_id
-        log.info("Model loaded in %.1fs: %s", time.monotonic() - started, model_id)
+        self._mount_error = None
+        self._step = ("mounted", model_id)
+        log.info("Model mounted in %.1fs: %s", time.monotonic() - started, model_id)
 
     def _release_model(self) -> None:
         if self._model:
+            self._step = ("unmounting", self.loaded)
             self._model.close()
-            log.info("Model unloaded: %s", self.loaded)
+            log.info("Model unmounted: %s", self.loaded)
         self._model = self.loaded = None
+        self._step = ("unmounted", None)
 
     @staticmethod
     def _check(job: Job) -> None:

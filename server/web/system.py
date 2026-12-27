@@ -51,7 +51,6 @@ def status() -> dict:
     clients = _claude_processes()
     return {
         "generating": any(j["status"] == "running" for j in list(queue.jobs.values())),
-        "model_loaded": queue.loaded,
         "model_disk": sum(f.stat().st_size for f in MODELS_DIR.rglob("*") if f.is_file()),
         "app_memory": process_memory(_process.pid),
         "system_memory_free": memory.available,

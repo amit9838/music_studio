@@ -2,6 +2,7 @@
 
 import os
 import tempfile
+import time
 from pathlib import Path
 
 _TEMP = tempfile.TemporaryDirectory()
@@ -32,8 +33,6 @@ class FakeModel:
         for step in range(5):
             progress((step + 1) / 5)
             if "slow" in prompt:
-                import time
-
                 time.sleep(0.1)
         return np.full(int(seconds * self.sample_rate), 2.0, dtype=np.float32)
 
@@ -49,6 +48,14 @@ def install(model_id):
             file.truncate(size)
 
 
+def wait_for(condition):
+    for _ in range(500):
+        if condition():
+            return
+        time.sleep(0.01)
+    raise AssertionError("timed out")
+
+
 @pytest.fixture(autouse=True)
 def clean(monkeypatch):
     monkeypatch.setattr(engine, "load", lambda model_id: FakeModel())
@@ -57,6 +64,8 @@ def clean(monkeypatch):
         queue.cancel(job["id"])
         queue.wait(job["id"], 5)
     queue.jobs.clear()
+    queue.unmount()
+    wait_for(lambda: queue.mount_state()["state"] == "unmounted")
     for track in library.list_tracks():
         library.delete_track(track["id"])
     for file in MODELS_DIR.rglob("*"):

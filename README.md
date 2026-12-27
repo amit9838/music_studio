@@ -24,8 +24,10 @@ Tools: `generate_music`, `check_music`, `list_music`, `list_models`, `prompt_gui
 
 ## Models
 
-Use the Models page to download, switch, unload or delete models. The one in use
-also applies to Claude. To download from a terminal:
+Use the Models page to download, mount, unmount or delete models. Only one model is
+mounted (in memory) at a time. The sidebar shows it and lets you switch. Your choice
+also applies to Claude. Making a clip mounts the model if needed, and it is unmounted
+after 5 minutes without use (`idle_unload_seconds` in `config.toml`). To download from a terminal:
 
     .venv/bin/python main.py download magenta-small
 
