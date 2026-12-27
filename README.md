@@ -5,7 +5,7 @@ Use it from a browser or from Claude. Both share one track library.
 
 ## Web UI
 
-    .venv/bin/python app.py
+    .venv/bin/python main.py
 
 Open http://127.0.0.1:8000. The JSON API is documented at /docs.
 
@@ -27,7 +27,7 @@ Tools: `generate_music`, `check_music`, `list_music`, `list_models`, `prompt_gui
 Use the Models page to download, switch, unload or delete models. The one in use
 also applies to Claude. To download from a terminal:
 
-    .venv/bin/python download_model.py magenta-small
+    .venv/bin/python main.py download magenta-small
 
 | Model | id | Good at | Commercial use |
 |---|---|---|---|
@@ -46,7 +46,7 @@ The licence covers clips made with that model, so check which model made a track
 Needs [uv](https://docs.astral.sh/uv/).
 
     uv sync                    # add --extra magenta for Magenta RealTime 2
-    .venv/bin/python download_model.py
+    .venv/bin/python main.py download
 
 The last step downloads the default model (about 600 MB). You can also skip it and
 use the Models page. Interrupted downloads continue where they stopped.
@@ -62,9 +62,7 @@ Tests use a temporary folder and a fake model, so they need no downloads. Plain
 
 ## Project layout
 
-    app.py                 starts the web app
-    mcp_server.py          starts the MCP server (Claude runs this)
-    download_model.py      downloads the model
+    main.py                starts the web app, MCP server or a model download
     pyproject.toml         packages and tool settings (exact versions in uv.lock)
     config.toml            port, folders and generation defaults
     prompt_guide.md        text to give other AI models so they can write prompts

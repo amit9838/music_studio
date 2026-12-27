@@ -1,4 +1,4 @@
-# Settings shared by the web UI (app.py) and the MCP server (mcp_server.py).
+# Settings shared by the web UI and the MCP server.
 # Restart them after making changes.
 
 [web]

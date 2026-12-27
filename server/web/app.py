@@ -46,7 +46,7 @@ def create_app() -> FastAPI:
 app = create_app()
 
 
-def main() -> None:
+def run() -> None:
     with socket.socket() as probe:
         if probe.connect_ex((WEB.host, WEB.port)) == 0:
             sys.exit(f"Port {WEB.port} is in use. The app may already be running: {WEB.url}")

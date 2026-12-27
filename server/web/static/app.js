@@ -71,7 +71,7 @@ async function refresh() {
     }
     $('empty').hidden = jobs.length + tracks.length > 0;
     if (jobs.some(j => j.status !== 'failed')) delay = 1000;
-  } catch (e) { $('message').textContent = 'Cannot reach the server. Is app.py running?'; }
+  } catch (e) { $('message').textContent = 'Cannot reach the server. Is main.py running?'; }
   clearTimeout(timer);
   timer = setTimeout(refresh, delay);
 }

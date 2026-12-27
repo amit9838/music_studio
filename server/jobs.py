@@ -71,7 +71,7 @@ class JobQueue:
         if catalog.problem(model_id):
             raise ValueError(
                 "No music model is ready. Use the Models page in the web UI, or run: "
-                f"cd '{ROOT}' && .venv/bin/python download_model.py"
+                f"cd '{ROOT}' && .venv/bin/python main.py download"
             )
         job = {
             "id": uuid.uuid4().hex[:8],

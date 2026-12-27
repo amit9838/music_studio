@@ -1,7 +1,7 @@
 """MCP server: generate short instrumental clips locally.
 
-Claude can start it through the top-level mcp_server.py (stdio), or app.py can
-serve the same tools at /mcp.
+Claude can start it with "main.py mcp" (stdio), or the web app can serve
+the same tools at /mcp.
 """
 
 import asyncio
@@ -76,7 +76,7 @@ def list_music() -> list[dict]:
     return library.list_tracks()
 
 
-def main() -> None:
+def run() -> None:
     setup_logging("mcp")
     log.info("MCP server started by a client (stdio)")
     mcp.run()

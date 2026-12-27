@@ -2,7 +2,7 @@
   "mcpServers": {
     "musicgen": {
       "command": "/Users/amit/Drive-D/Projects/Music-MCP/.venv/bin/python",
-      "args": ["/Users/amit/Drive-D/Projects/Music-MCP/mcp_server.py"]
+      "args": ["/Users/amit/Drive-D/Projects/Music-MCP/main.py", "mcp"]
     }
   }
 }

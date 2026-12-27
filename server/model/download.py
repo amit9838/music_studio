@@ -1,6 +1,5 @@
-"""Download and delete model files. Used by download_model.py and the web UI."""
+"""Download and delete model files. Used by "main.py download" and the web UI."""
 
-import argparse
 import fcntl
 import hashlib
 import shutil
@@ -115,16 +114,13 @@ def delete(model_id: str) -> None:
     log.info("Model deleted: %s", model_id)
 
 
-def main() -> None:
-    parser = argparse.ArgumentParser(description="Download a music model.")
-    parser.add_argument(
-        "model",
-        nargs="?",
-        choices=list(catalog.MODELS),
-        default=catalog.active(),
-        help="default: %(default)s",
-    )
-    model_id = parser.parse_args().model
+def run(model_id: str | None = None) -> None:
+    """Download a model from the terminal, showing progress."""
+    model_id = model_id or catalog.active()
+    try:
+        catalog.check(model_id)
+    except ValueError as exc:
+        raise SystemExit(str(exc)) from None
     model = catalog.MODELS[model_id]
     name = model["name"]
     if catalog.installed(model_id):
