@@ -1,4 +1,6 @@
 // The Models page and the model picker.
+import {modelChip} from './icons.js';
+import {badge} from './tracks.js';
 import {$, api, button, bytes, el, redraw} from './util.js';
 
 export const usable = model => model.installed && !model.install;
@@ -19,26 +21,28 @@ function card(model, data, run) {
   const busy = data.downloading === model.id;
   const change = (path, method, body) => () => run(() => api('models' + path, method, body));
   const actions = el('div', {className: 'actions'});
-  if (busy) actions.append(button('Cancel', change('/cancel-download', 'POST')));
+  if (busy) actions.append(button('Cancel', change('/cancel-download', 'POST'), '', 'close'));
   const {mount} = data;
   const mounted = mount.state === 'mounted' && mount.model === model.id;
   if (usable(model) && !mounted) {
-    const node = button('Mount', change('/active', 'PUT', {id: model.id}), 'primary');
+    const node = button('Mount', change('/active', 'PUT', {id: model.id}), 'primary', 'mount');
     node.disabled = switching(mount);
     actions.append(node);
   }
   if (!data.downloading) {
-    if (!model.installed) actions.append(button(model.frees ? 'Continue download' : 'Download', change(`/${model.id}/download`, 'POST'), 'primary'));
-    if (mounted) actions.append(button('Unmount', change('/unmount', 'POST')));
+    if (!model.installed) actions.append(button(model.frees ? 'Continue download' : 'Download', change(`/${model.id}/download`, 'POST'), 'primary', 'download'));
+    if (mounted) actions.append(button('Unmount', change('/unmount', 'POST'), '', 'eject'));
     if (model.frees) actions.append(button('Delete', () => {
       if (confirm(`Delete ${model.name}? This frees ${bytes(model.frees)}. You can download it again later.`)) change('/' + model.id, 'DELETE')();
-    }, 'danger'));
+    }, 'danger', 'delete'));
   }
+  const status = state(model, data);
   const node = el('article', {className: 'panel model' + (mounted ? ' active' : '')},
-    el('div', {className: 'head'}, el('h2', {textContent: model.name}), el('span', {className: 'hint', textContent: state(model, data)})),
+    el('div', {className: 'with-chip'}, modelChip(model.id), el('div', {}, el('h2', {textContent: model.name}),
+      el('span', {className: 'hint with-dot'}, el('span', {className: 'dot ' + (mounted ? 'on' : /ing/.test(status) ? 'busy' : '')}), status))),
     el('p', {textContent: model.about}),
     el('ul', {}, ...model.skills.map(skill => el('li', {textContent: skill}))),
-    el('p', {}, el('span', {className: 'badge' + (license.commercial ? ' ok' : ''), textContent: license.commercial ? 'Commercial use' : 'Non-commercial'}),
+    el('p', {}, badge(model),
       ' ', el('a', {href: license.url, target: '_blank', rel: 'noopener', textContent: license.name})),
     el('p', {className: 'hint', textContent: license.note}));
   if (model.install) node.append(el('p', {className: 'hint'}, 'Needs extra libraries. In the project folder, run: ', el('code', {textContent: model.install})));

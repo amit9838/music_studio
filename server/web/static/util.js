@@ -1,4 +1,6 @@
 // Small helpers shared by every part of the page.
+import {icon, label} from './icons.js';
+
 export const $ = id => document.getElementById(id);
 
 export async function api(path, method = 'GET', body) {
@@ -22,8 +24,20 @@ export function el(tag, props = {}, ...children) {
   return node;
 }
 
-export const button = (textContent, onclick, className = '') =>
-  el('button', {type: 'button', textContent, onclick, className});
+export function button(text, onclick, className = '', iconName = '') {
+  const node = el('button', {type: 'button', onclick, className}, text);
+  if (iconName) node.prepend(icon(iconName));
+  return node;
+}
+
+/** Turn a button or link into an icon, keeping its name for screen readers and as a tooltip. */
+export function iconOnly(node, iconName, name) {
+  node.classList.add('square');
+  node.title = name;
+  node.setAttribute('aria-label', name);
+  node.replaceChildren(icon(iconName));
+  return node;
+}
 
 /** Redraw a container only when its data changed, so focus and clicks are not lost. */
 export function redraw(host, data, build) {
@@ -35,9 +49,14 @@ export function redraw(host, data, build) {
 
 export const bytes = n => n >= 1e9 ? (n / 1e9).toFixed(1) + ' GB' : Math.round(n / 1e6) + ' MB';
 export const seconds = n => +n.toFixed(1) + ' s';
-export const when = time => new Date(time * 1000).toLocaleString([], {dateStyle: 'medium', timeStyle: 'short'});
+/** A short date and time, with the year only when it is not this year. */
+export function when(time) {
+  const date = new Date(time * 1000);
+  const year = date.getFullYear() === new Date().getFullYear() ? undefined : 'numeric';
+  return date.toLocaleString([], {year, month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit'});
+}
 
 export function showError(message) {
-  $('error').textContent = message || '';
+  if (message) label($('error'), 'warning', el('span', {textContent: message}));
   $('error').hidden = !message;
 }

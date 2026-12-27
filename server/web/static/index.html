@@ -13,31 +13,40 @@
 </head>
 <body>
 <aside class="side">
-  <a class="brand" href="#overview">Music Studio</a>
+  <a class="brand" href="#overview" data-icon="wave">Music Studio</a>
   <nav aria-label="Main">
-    <a href="#overview">Overview</a>
-    <a href="#library">Library <span class="count" id="navTracks"></span></a>
-    <a href="#models">Models</a>
-    <a href="#claude">Claude</a>
-    <a href="#logs">Logs</a>
-    <a href="#guide">Prompt guide</a>
+    <a href="#overview" data-icon="overview">Overview</a>
+    <a href="#library" data-icon="library">Library <span class="count" id="navTracks"></span></a>
+    <a href="#models" data-icon="models">Models</a>
+    <a href="#claude" data-icon="claude">Claude</a>
+    <a href="#logs" data-icon="logs">Logs</a>
+    <a href="#guide" data-icon="guide">Prompt guide</a>
   </nav>
-  <div class="mount">
-    <label for="mountPick">Mounted model</label>
-    <select id="mountPick" disabled></select>
-    <a id="mountDownload" href="#models" hidden>Download a model</a>
-    <p class="side-status" role="status"><span class="dot" id="dot"></span><span id="sideState">Connecting</span></p>
+  <button type="button" class="mount" id="mount" popovertarget="mountMenu" aria-describedby="sideState">
+    <span class="mount-text">
+      <strong id="mountName">Music model</strong>
+      <span class="mount-state"><span class="dot" id="dot"></span><span id="sideState" role="status">Connecting</span></span>
+    </span>
+    <svg class="chevrons" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="m5 6 3-3 3 3M5 10l3 3 3-3"/></svg>
+    <span class="mount-bar" id="mountBar" hidden></span>
+  </button>
+  <div class="mount-menu" id="mountMenu" popover aria-label="Choose a model">
+    <div id="mountList"></div>
+    <div class="mount-foot">
+      <button type="button" id="mountEject" data-icon="eject">Unmount</button>
+      <a href="#models">Manage models</a>
+    </div>
   </div>
   <fieldset class="theme" id="theme">
     <legend class="sr">Theme</legend>
-    <label><input type="radio" name="theme" value="auto"><span>Auto</span></label>
-    <label><input type="radio" name="theme" value="light"><span>Light</span></label>
-    <label><input type="radio" name="theme" value="dark"><span>Dark</span></label>
+    <label><input type="radio" name="theme" value="auto"><span data-icon="auto">Auto</span></label>
+    <label><input type="radio" name="theme" value="light"><span data-icon="light">Light</span></label>
+    <label><input type="radio" name="theme" value="dark"><span data-icon="dark">Dark</span></label>
   </fieldset>
 </aside>
 
 <main>
-  <p id="error" class="notice bad" role="alert" hidden></p>
+  <div id="error" class="notice bad" role="alert" hidden></div>
   <div id="needModel" class="notice" hidden>
     <span id="needModelText"></span>
     <a class="button" href="#models">Open Models</a>
@@ -67,7 +76,7 @@
           <input id="seed" type="number" min="0" max="2147483647" step="1" placeholder="Random">
           <p class="hint">Use the same model, seed and settings to repeat a clip.</p>
         </details>
-        <button id="go" class="primary">Generate</button>
+        <button id="go" class="primary" data-icon="sparkle">Generate</button>
       </form>
       <div class="stack">
         <section class="panel">
@@ -116,22 +125,22 @@
   <section id="claude-page" class="page" hidden>
     <h1>Claude</h1>
     <div class="panel narrow">
-      <div class="head"><h2>MCP server: <span id="mcpState"></span></h2><button type="button" class="primary" id="mcpToggle">Start</button></div>
+      <div class="head"><h2 class="with-dot"><span class="dot" id="mcpDot"></span>MCP server: <span id="mcpState"></span></h2><button type="button" class="primary" id="mcpToggle">Start</button></div>
       <p>Lets Claude make music through this app and share its loaded model.</p>
       <p>To connect Claude Code, start the server and run this once:</p>
       <pre id="mcpCommand"></pre>
-      <button type="button" data-copy="mcpCommand">Copy command</button>
+      <button type="button" data-copy="mcpCommand" data-icon="copy">Copy command</button>
       <p class="hint" id="clients"></p>
     </div>
   </section>
 
   <section id="logs-page" class="page" hidden>
-    <div class="head"><h1>Logs</h1><button type="button" data-copy="logText">Copy logs</button></div>
+    <div class="head"><h1>Logs</h1><button type="button" data-copy="logText" data-icon="copy">Copy logs</button></div>
     <pre id="logText" class="tall" tabindex="0" aria-label="Logs"></pre>
   </section>
 
   <section id="guide-page" class="page" hidden>
-    <div class="head"><h1>Prompt guide</h1><button type="button" class="primary" id="guideCopy" data-copy="guideText">Copy guide</button></div>
+    <div class="head"><h1>Prompt guide</h1><button type="button" class="primary" id="guideCopy" data-copy="guideText" data-icon="copy">Copy guide</button></div>
     <p class="hint lead">Paste this into any AI assistant, then ask it for music prompts. Each model needs its own kind of prompt.</p>
     <div class="filters">
       <label for="guidePick">Guide for</label>
@@ -143,9 +152,10 @@
 </main>
 
 <div class="player" id="player" hidden>
+  <span id="nowChip"></span>
   <div class="now"><strong id="nowPrompt"></strong><span class="hint" id="nowDetail"></span></div>
   <audio id="audio" controls></audio>
-  <button type="button" id="closePlayer">Close</button>
+  <button type="button" id="closePlayer" class="square" data-icon="close" aria-label="Close player" title="Close player"></button>
 </div>
 </body>
 </html>

@@ -1,5 +1,6 @@
 // Starts the page: navigation, live updates and the form for new clips.
 import {barChart, blank, lineChart} from './charts.js';
+import {icon, label, modelChip} from './icons.js';
 import {drawModels, switching, usable} from './models.js';
 import {drawJobs, drawTracks} from './tracks.js';
 import {$, api, bytes, el, redraw, seconds, showError} from './util.js';
@@ -111,7 +112,7 @@ function studioState({jobs, models}) {
   const name = id => models.models.find(m => m.id === id)?.name;
   const running = jobs.find(j => j.status === 'running');
   if (state === 'unmounting' || state === 'mounting') return {dot: 'busy', text: state === 'mounting' ? 'Mounting' : 'Unmounting', detail: name(model)};
-  if (running) return {dot: 'busy', text: `Generating ${running.progress}%`, detail: next && next !== model ? `Then switches to ${name(next)}` : name(model) || ''};
+  if (running) return {dot: 'busy making', text: `Generating ${running.progress}%`, detail: next && next !== model ? `Then switches to ${name(next)}` : name(model) || ''};
   if (next && next !== model) return {dot: 'busy', text: model ? 'Unmounting' : 'Mounting', detail: name(model || next)};
   if (state === 'mounted') return {dot: 'on', text: 'Ready', detail: name(model)};
   return {dot: 'off', text: 'Not ready', detail: models.models.some(usable) ? 'Mount a model' : 'Download a model'};
@@ -119,18 +120,40 @@ function studioState({jobs, models}) {
 
 function drawMount({jobs, models}) {
   const {dot, text} = studioState({jobs, models});
+  const {state, model, next} = models.mount;
+  const ready = models.models.filter(usable), current = next || model;
+  const running = jobs.find(j => j.status === 'running');
   $('dot').className = 'dot ' + dot;
   if ($('sideState').textContent !== text) $('sideState').textContent = text;
-  const pick = $('mountPick'), ready = models.models.filter(usable), {state, model, next} = models.mount;
-  const current = next || (state === 'unmounted' ? '' : model);
-  redraw(pick, [ready.map(m => m.id), !current], () => [
-    ...(current ? [] : [el('option', {value: '', textContent: 'Mount a model', disabled: true})]),
-    ...ready.map(m => el('option', {value: m.id, textContent: m.name})),
-  ]);
-  pick.value = current;
-  pick.disabled = switching(models.mount);
-  pick.hidden = !ready.length;
-  $('mountDownload').hidden = ready.length > 0;
+  const shown = text === 'Unmounting' || running ? model || next : current;  // what the status is about
+  $('mountName').textContent = models.models.find(m => m.id === shown)?.name || (ready.length ? 'Mount a model' : 'Download a model');
+  $('mountBar').hidden = !running || switching(models.mount) && state !== 'mounted';
+  $('mountBar').style.width = (running?.progress || 0) + '%';
+  $('mountEject').hidden = state !== 'mounted';
+  $('mountEject').disabled = Boolean(running);
+  redraw($('mountList'), [ready.map(m => m.id), current, switching(models.mount)], () => ready.length ? ready.map(m => {
+    const chosen = m.id === current;
+    const node = el('button', {type: 'button', className: 'option', disabled: switching(models.mount), onclick: () => {
+      $('mountMenu').hidePopover();
+      if (!chosen) run(() => api('models/active', 'PUT', {id: m.id}));
+    }}, modelChip(m.id), el('strong', {textContent: m.name}),
+      el('span', {className: 'hint', textContent: `${m.license.commercial ? 'Commercial use' : 'Non-commercial'}, ${bytes(m.total)}`}));
+    if (chosen) {
+      node.setAttribute('aria-current', 'true');
+      node.append(icon('check'));
+    }
+    return node;
+  }) : [el('p', {className: 'blank', textContent: 'No model is downloaded yet.'})]);
+}
+
+/** Open the model menu above its button, or below it when the sidebar is at the top. */
+function placeMenu() {
+  const box = $('mount').getBoundingClientRect(), menu = $('mountMenu').style;
+  const above = box.top > innerHeight / 2;
+  menu.left = box.left + 'px';
+  menu.width = Math.max(300, box.width) + 'px';
+  menu.top = above ? 'auto' : box.bottom + 8 + 'px';
+  menu.bottom = above ? innerHeight - box.top + 8 + 'px' : 'auto';
 }
 
 function drawTiles({jobs, tracks, models, status}) {
@@ -165,7 +188,8 @@ function drawCharts({tracks, models}) {
 
 function drawClaude(status) {
   $('mcpState').textContent = status.mcp_enabled ? 'running' : 'stopped';
-  $('mcpToggle').textContent = status.mcp_enabled ? 'Stop' : 'Start';
+  $('mcpDot').className = 'dot' + (status.mcp_enabled ? ' on' : '');
+  redraw($('mcpToggle'), status.mcp_enabled, () => status.mcp_enabled ? [icon('stop'), 'Stop'] : [icon('play'), 'Start']);
   $('mcpToggle').onclick = () => run(() => api('mcp', 'PUT', {enabled: !status.mcp_enabled}));
   $('mcpCommand').textContent = status.mcp_command;
   $('clients').textContent = status.client_processes
@@ -176,7 +200,8 @@ async function drawLogs() {
   const box = $('logText'), text = await api('logs');
   if (box.textContent === text) return;
   const following = box.scrollHeight - box.scrollTop - box.clientHeight < 40;
-  box.textContent = text;
+  box.replaceChildren(...text.split(/(?<=\n)/).map(line =>
+    el('span', {className: / ERROR /.test(line) ? 'bad' : / WARNING /.test(line) ? 'warn' : '', textContent: line})));
   if (following) box.scrollTop = box.scrollHeight;
 }
 
@@ -220,9 +245,21 @@ $('form').addEventListener('submit', async event => {
     ...Object.fromEntries(SETTINGS.map(name => [name, +$(name).value])),
   }));
 });
-for (const id of ['modelPick', 'mountPick']) {
-  $(id).addEventListener('change', () => run(() => api('models/active', 'PUT', {id: $(id).value})));
-}
+$('modelPick').addEventListener('change', () => run(() => api('models/active', 'PUT', {id: $('modelPick').value})));
+$('mountMenu').addEventListener('beforetoggle', event => { if (event.newState === 'open') placeMenu(); });
+$('mountMenu').addEventListener('keydown', event => {
+  const step = {ArrowDown: 1, ArrowUp: -1}[event.key];
+  if (!step) return;
+  event.preventDefault();
+  const items = [...$('mountMenu').querySelectorAll('button:not(:disabled, [hidden]), a')];
+  items[(items.indexOf(document.activeElement) + step + items.length) % items.length].focus();
+});
+$('mountMenu').addEventListener('toggle', event => {
+  if (event.newState === 'open') ($('mountMenu').querySelector('[aria-current]:not(:disabled)') || $('mountMenu').querySelector('button:not(:disabled, [hidden]), a')).focus({focusVisible: false});
+});
+$('mountMenu').querySelector('a').addEventListener('click', () => $('mountMenu').hidePopover());
+$('mountEject').addEventListener('click', () => { $('mountMenu').hidePopover(); run(() => api('models/unmount', 'POST')); });
+addEventListener('resize', () => $('mountMenu').hidePopover());
 $('theme').addEventListener('change', event => {
   document.documentElement.dataset.theme = event.target.value;
   try { localStorage.setItem('theme', event.target.value); } catch { /* the choice lasts until the page closes */ }
@@ -232,11 +269,11 @@ const theme = document.documentElement.dataset.theme;
 $('guidePick').addEventListener('change', () => { guideChoice = $('guidePick').value; draw(); });
 for (const id of ['search', 'commercial']) $(id).addEventListener('input', draw);
 for (const node of document.querySelectorAll('[data-copy]')) {
-  const label = node.textContent;
+  const text = node.textContent;
   node.onclick = async () => {
-    try { await navigator.clipboard.writeText($(node.dataset.copy).textContent); node.textContent = 'Copied'; }
-    catch { node.textContent = 'Copy failed'; }
-    setTimeout(() => { node.textContent = label; }, 1500);
+    try { await navigator.clipboard.writeText($(node.dataset.copy).textContent); label(node, 'check', 'Copied'); }
+    catch { label(node, 'warning', 'Copy failed'); }
+    setTimeout(() => { label(node, 'copy', text); }, 1500);
   };
 }
 addEventListener('hashchange', showPage);
