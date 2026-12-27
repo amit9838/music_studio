@@ -1,0 +1,9 @@
+.venv/
+__pycache__/
+.DS_Store
+
+# Large model files (see README)
+models/
+
+# Generated tracks, library and logs
+data/

@@ -1,0 +1,19 @@
+# Settings shared by the web UI (app.py) and the MCP server (server.py).
+# Restart them after making changes.
+
+[web]
+host = "127.0.0.1"   # this Mac only; the UI has no login, so keep it local
+port = 8000
+
+[paths]
+# Relative paths start from this folder.
+model = "models/musicgen-small"
+data = "data"        # music.db (track details) and audio/ (WAV files)
+
+[generation]
+default_seconds = 10
+max_seconds = 30     # MusicGen is designed for clips up to about 30 seconds
+guidance = 3.0       # higher follows the prompt more closely
+temperature = 1.0    # higher is more varied
+threads = 4          # CPU threads
+idle_unload_seconds = 300  # free the model's memory after this long unused

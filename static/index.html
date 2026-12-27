@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Music Studio</title>
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f4f6f5,#121716);--panel:light-dark(#fff,#1b2220);--ink:light-dark(#17211e,#e8eeeb);--muted:light-dark(#5a6964,#9aaaa4);--line:light-dark(#d5dddb,#303b37);--accent:light-dark(#0b6b57,#5cc9ac);--on:light-dark(#fff,#0c1714);--bad:light-dark(#a62b20,#ff9b8f)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+main{max-width:1040px;margin:auto;padding:32px 20px 64px;display:grid;grid-template-columns:minmax(0,360px) minmax(0,1fr);gap:40px;align-items:start}
+h1{font-size:1.5rem;margin:0 0 20px}h2{font-size:1.1rem;margin:6px 0 16px}
+label{display:block;font-weight:600;margin:18px 0 6px}
+label output{float:right;font-weight:400;color:var(--muted);font-variant-numeric:tabular-nums}
+textarea,input[type=number]{width:100%;font:inherit;color:inherit;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:10px 12px}
+textarea{min-height:120px;resize:vertical}input[type=range]{width:100%;accent-color:var(--accent)}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+small,.meta{color:var(--muted);font-size:.875rem}
+summary{cursor:pointer;margin-top:18px;color:var(--muted)}
+button,.link{font:inherit;font-size:.875rem;color:var(--accent);background:none;border:0;padding:6px 0;cursor:pointer;text-decoration:none}
+button:hover,.link:hover{text-decoration:underline}
+#go{width:100%;margin-top:22px;padding:12px;font-size:1rem;font-weight:600;color:var(--on);background:var(--accent);border-radius:8px}
+#go:hover{text-decoration:none;filter:brightness(1.08)}#go:disabled{opacity:.6;cursor:default}
+.item{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px;margin-bottom:12px}
+.item p{margin:0 0 4px;overflow-wrap:anywhere}.item audio{width:100%;margin-top:10px}
+.item progress{width:100%;margin-top:10px;accent-color:var(--accent)}
+.actions{display:flex;gap:18px;margin-top:6px}.bad{color:var(--bad)}
+@media(max-width:760px){main{grid-template-columns:1fr;gap:28px}}
+</style>
+</head>
+<body>
+<main>
+<form id="form">
+  <h1>Music Studio</h1>
+  <label for="prompt">Describe the music</label>
+  <textarea id="prompt" required maxlength="500" placeholder="Warm lo-fi hip hop, mellow piano, soft drums, slow tempo"></textarea>
+  <small>Instrumental only. Name a genre, instruments, mood and tempo.</small>
+  <label for="seconds">Length <output id="secondsOut"></output></label>
+  <input id="seconds" type="range" min="1" step="1">
+  <details>
+    <summary>More settings</summary>
+    <label for="guidance">Prompt strength <output id="guidanceOut"></output></label>
+    <input id="guidance" type="range" min="1" max="10" step="0.5">
+    <label for="temperature">Variety <output id="temperatureOut"></output></label>
+    <input id="temperature" type="range" min="0.1" max="2" step="0.1">
+    <label for="seed">Seed</label>
+    <input id="seed" type="number" min="0" max="2147483647" step="1" placeholder="Random">
+    <small>Use the same seed and settings to repeat a clip.</small>
+  </details>
+  <button id="go">Generate</button>
+  <p id="message" class="bad" role="alert"></p>
+</form>
+<section aria-label="Tracks">
+  <h2>Your tracks</h2>
+  <div id="jobs"></div>
+  <div id="tracks"></div>
+  <p id="empty" class="meta" hidden>No tracks yet. Describe some music and press Generate.</p>
+</section>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const sliders = {seconds: v => v + ' s', guidance: v => v, temperature: v => v};
+let shownTracks = null, shownJobs = null, timer;
+
+async function api(path, options) {
+  const r = await fetch('/api/' + path, options);
+  if (!r.ok) {
+    const body = await r.json().catch(() => ({}));
+    throw new Error(typeof body.detail === 'string' ? body.detail : 'Request failed (' + r.status + ')');
+  }
+  return r.status === 204 ? null : r.json();
+}
+function el(tag, props = {}, ...children) {
+  const node = Object.assign(document.createElement(tag), props);
+  node.append(...children);
+  return node;
+}
+function showLabels() { for (const k in sliders) $(k + 'Out').value = sliders[k]($(k).value); }
+function act(fn) {
+  return async () => {
+    $('message').textContent = '';
+    try { await fn(); } catch (e) { $('message').textContent = e.message; }
+    refresh();
+  };
+}
+function jobCard(j) {
+  const failed = j.status === 'failed';
+  const card = el('div', {className: 'item'}, el('p', {textContent: j.prompt}));
+  if (failed) card.append(el('div', {className: 'bad', textContent: 'Failed: ' + j.error}));
+  else card.append(
+    el('div', {className: 'meta', textContent: j.cancel ? 'Cancelling' : j.status === 'queued' ? 'Waiting' : 'Generating, ' + j.progress + '%'}),
+    el('progress', {max: 100, value: j.progress, ariaLabel: 'Generation progress'}));
+  card.append(el('div', {className: 'actions'}, el('button', {type: 'button', textContent: failed ? 'Dismiss' : 'Cancel',
+    onclick: act(() => api('jobs/' + j.id, {method: 'DELETE'}))})));
+  return card;
+}
+function trackCard(t) {
+  const url = '/api/tracks/' + t.id + '/audio';
+  return el('div', {className: 'item'}, el('p', {textContent: t.prompt}),
+    el('div', {className: 'meta', textContent: t.seconds + ' s, seed ' + t.seed + ', ' + new Date(t.created * 1000).toLocaleString()}),
+    el('audio', {controls: true, preload: 'none', src: url}),
+    el('div', {className: 'actions'},
+      el('a', {className: 'link', href: url + '?download=true', textContent: 'Download'}),
+      el('button', {type: 'button', textContent: 'Reuse settings', onclick: () => {
+        for (const k of ['prompt', 'seconds', 'guidance', 'temperature', 'seed']) $(k).value = t[k];
+        showLabels(); $('prompt').focus();
+      }}),
+      el('button', {type: 'button', textContent: 'Delete', onclick: () => {
+        if (confirm('Delete this track and its audio file?')) act(() => api('tracks/' + t.id, {method: 'DELETE'}))();
+      }})));
+}
+async function refresh() {
+  clearTimeout(timer);
+  let delay = 5000;
+  try {
+    const [jobs, tracks] = await Promise.all([api('jobs'), api('tracks')]);
+    // Only redraw on change, so playback is not interrupted.
+    const jobKey = JSON.stringify(jobs), trackKey = tracks.map(t => t.id).join();
+    if (jobKey !== shownJobs) { $('jobs').replaceChildren(...jobs.map(jobCard)); shownJobs = jobKey; }
+    if (trackKey !== shownTracks) {
+      const keep = new Map([...$('tracks').children].map(n => [n.dataset.id, n]));
+      const wanted = new Set(tracks.map(t => t.id));
+      for (const [id, n] of keep) if (!wanted.has(id)) n.remove();
+      tracks.forEach((t, i) => {
+        if (keep.has(t.id)) return;
+        const card = trackCard(t); card.dataset.id = t.id;
+        $('tracks').insertBefore(card, $('tracks').children[i] || null);
+      });
+      shownTracks = trackKey;
+    }
+    $('empty').hidden = jobs.length + tracks.length > 0;
+    if (jobs.some(j => j.status !== 'failed')) delay = 1000;
+  } catch (e) { $('message').textContent = 'Cannot reach the server. Is app.py running?'; }
+  clearTimeout(timer);
+  timer = setTimeout(refresh, delay);
+}
+$('form').addEventListener('input', showLabels);
+$('form').addEventListener('submit', async event => {
+  event.preventDefault();
+  $('go').disabled = true;
+  await act(() => api('jobs', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({
+    prompt: $('prompt').value, seconds: +$('seconds').value, guidance: +$('guidance').value,
+    temperature: +$('temperature').value, seed: $('seed').value === '' ? null : +$('seed').value})}))();
+  $('go').disabled = false;
+});
+api('config').then(c => {
+  $('seconds').max = c.max_seconds; $('seconds').value = c.default_seconds;
+  $('guidance').value = c.guidance; $('temperature').value = c.temperature;
+  showLabels();
+}).catch(() => {}).finally(refresh);
+</script>
+</body>
+</html>
