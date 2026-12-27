@@ -41,7 +41,7 @@ _process = psutil.Process()
 
 def _claude_processes():
     """MCP servers that clients started themselves. Each may hold its own model."""
-    script = str(ROOT / "server.py")
+    script = str(ROOT / "mcp_server.py")
     found = []
     for process in psutil.process_iter(["cmdline", "memory_info"]):
         if script in (process.info["cmdline"] or []) and process.info["memory_info"]:

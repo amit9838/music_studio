@@ -1,6 +1,6 @@
 """MCP server: generate short instrumental clips locally with MusicGen Small.
 
-Claude can start it itself through server.py (stdio), or app.py can serve the same tools at /mcp.
+Claude can start it itself through mcp_server.py (stdio), or app.py can serve the same tools at /mcp.
 """
 import asyncio
 

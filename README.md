@@ -34,11 +34,11 @@ Download in the web UI. Interrupted downloads continue where they stopped.
 ## Project layout
 
     app.py                 starts the web app
-    server.py              starts the MCP server (Claude runs this)
+    mcp_server.py          starts the MCP server (Claude runs this)
     download_model.py      downloads the model
     config.toml            port, folders and generation defaults
     prompt_guide.md        text to give other AI models so they can write prompts
-    music_studio/
+    server/
       config.py            reads config.toml
       logs.py              shared log file
       library.py           saved tracks (SQLite and WAV files)
