@@ -31,19 +31,30 @@ Tools: `generate_music`, `check_music`, `list_music`, `prompt_guide`.
 The last step downloads the model (about 600 MB). You can also skip it and press
 Download in the web UI. Interrupted downloads continue where they stopped.
 
-## Files
+## Project layout
 
-| Path | Purpose |
-|---|---|
-| `config.toml` | Port, folders and generation defaults |
-| `data/music.db`, `data/audio/` | Track details and WAV files |
-| `data/music.log` | Log shared by the web app and MCP server |
-| `prompt_guide.md` | Text to give other AI models so they can write prompts |
-| `models/musicgen-small/` | Model files from huggingface.co/Xenova/musicgen-small |
-| `download_model.py` | Downloads and checks the model files |
-| `musicgen.py` | Generates audio |
-| `studio.py` | Settings, library and queue |
-| `app.py`, `static/index.html` | Web UI |
-| `server.py` | MCP server |
+    app.py                 starts the web app
+    server.py              starts the MCP server (Claude runs this)
+    download_model.py      downloads the model
+    config.toml            port, folders and generation defaults
+    prompt_guide.md        text to give other AI models so they can write prompts
+    music_studio/
+      config.py            reads config.toml
+      logs.py              shared log file
+      library.py           saved tracks (SQLite and WAV files)
+      jobs.py              generation queue
+      mcp_server.py        MCP tools
+      model/
+        generator.py       runs MusicGen
+        download.py        fetches and checks the model files
+      web/
+        app.py             builds the FastAPI app
+        routes.py          jobs and tracks API
+        system.py          dashboard API
+        mcp_endpoint.py    MCP over HTTP, with its on/off switch
+        static/index.html  the web page
+
+Not in git: `data/` (your tracks and logs) and `models/` (model files, from
+huggingface.co/Xenova/musicgen-small).
 
 The model's licence is CC BY-NC 4.0: non-commercial use only.

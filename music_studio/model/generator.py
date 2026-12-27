@@ -1,12 +1,10 @@
 """MusicGen Small (8-bit ONNX) text-to-music generation on the CPU."""
 import os
-from pathlib import Path
 
 import numpy as np
 import onnxruntime as ort
 from tokenizers import Tokenizer
 
-MODEL_DIR = Path(__file__).resolve().parent / "models" / "musicgen-small"
 SAMPLE_RATE = 32_000
 FRAME_RATE = 50  # audio frames generated per second of music
 CODEBOOKS = 4
@@ -15,17 +13,17 @@ LAYERS, HEADS, HEAD_DIM = 24, 16, 64
 
 
 class MusicGen:
-    def __init__(self, model_dir=MODEL_DIR, threads=None):
+    def __init__(self, model_dir, threads=None):
         opts = ort.SessionOptions()
         opts.intra_op_num_threads = threads or min(4, os.cpu_count() or 4)
         opts.log_severity_level = 3
 
         def load(name):
             return ort.InferenceSession(
-                str(Path(model_dir) / name), opts, providers=["CPUExecutionProvider"]
+                str(model_dir / name), opts, providers=["CPUExecutionProvider"]
             )
 
-        self.tokenizer = Tokenizer.from_file(str(Path(model_dir) / "tokenizer.json")).compile()
+        self.tokenizer = Tokenizer.from_file(str(model_dir / "tokenizer.json")).compile()
         self.text_encoder = load("text_encoder_quantized.onnx")
         self.decoder = load("decoder_model_merged_quantized.onnx")
         self.audio_decoder = load("encodec_decode_quantized.onnx")
