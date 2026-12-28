@@ -101,7 +101,9 @@ The Stop button on the MCP page refuses all MCP clients until you press Start ag
 `start_mcp = false` in `config.toml` starts the app that way.
 
 Tools: `generate_music`, `check_music`, `list_music`, `list_models`, `prompt_guide`,
-`compose_music`, `list_instruments`.
+`compose_music`, `list_instruments`. Only `generate_music` and `compose_music` change anything;
+the others are marked read-only. `generate_music` reports its progress to clients that ask for
+it. A clip that takes longer than 45 seconds returns an id to pass to `check_music`.
 
 Clients use the model you chose, unless you ask for another, such as "make a trap beat with
 Magenta". That applies to one clip (the `model` setting of `generate_music`) and does not

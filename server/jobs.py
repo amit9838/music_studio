@@ -50,8 +50,9 @@ class Job:
         return self.status in UNFINISHED
 
     def public(self) -> dict[str, Any]:
-        """What clients see: every field except those that are not set."""
-        return {key: value for key, value in asdict(self).items() if value is not None}
+        """What clients see: every field that is set, except who asked, which only the log needs."""
+        hidden = {"source"}
+        return {k: v for k, v in asdict(self).items() if v is not None and k not in hidden}
 
 
 class Cancelled(Exception):
