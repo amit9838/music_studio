@@ -2,6 +2,10 @@
 
 import importlib
 import importlib.util
+import platform
+import shutil
+import sys
+import threading
 from collections.abc import Iterable
 from pathlib import Path
 from typing import Any
@@ -11,6 +15,10 @@ from ..config import DATA_DIR, MODELS_DIR
 Files = dict[str, tuple[int, str]]  # path: (bytes, sha256)
 
 # Versions are pinned, so every install gets the same files.
+_APPLE_ONLY = "Mac with Apple Silicon (M1 or later) and macOS 14 or later"
+_ANY_COMPUTER = f"{_APPLE_ONLY}, 64-bit Linux, or Windows 10 or later (Intel or AMD)"
+# Memory is the peak of the whole app, and speed is one run, for a 30 second clip on an Apple M1
+# with 8 GB. Measure again when a model or its code changes.
 _MUSICGEN = {
     "engine": "musicgen",
     "folder": "musicgen-small",
@@ -42,6 +50,12 @@ MODELS: dict[str, dict[str, Any]] = {
     | {
         "name": "MusicGen Small 8-bit",
         "about": "The standard choice. Runs on the processor.",
+        "best_for": "Short, simple melodies",
+        "requires": {
+            "computer": _ANY_COMPUTER,
+            "memory": "8 GB. Uses up to 4.0 GB for a 30 second clip, or 2.2 GB for 10 seconds",
+            "speed": "About 80 seconds for a 30 second clip on an M1. Uses the processor",
+        },
         "skills": ["Short instrumental clips", "Melodies and mixed genres", "Descriptive prompts"],
         "decoder": "decoder_model_merged_quantized.onnx",
         "files": _MUSICGEN_SHARED
@@ -56,6 +70,12 @@ MODELS: dict[str, dict[str, Any]] = {
     | {
         "name": "MusicGen Small 4-bit",
         "about": "Smaller download, stronger compression. Clips may sound different or rougher.",
+        "best_for": "Smaller, rougher sound",
+        "requires": {
+            "computer": _ANY_COMPUTER,
+            "memory": "8 GB. Its use has not been measured yet",
+            "speed": "Not measured yet. Uses the processor",
+        },
         "skills": ["Short instrumental clips", "Melodies and mixed genres", "Descriptive prompts"],
         "decoder": "decoder_model_merged_q4.onnx",
         "files": _MUSICGEN_SHARED
@@ -69,6 +89,13 @@ MODELS: dict[str, dict[str, Any]] = {
     "magenta-small": {
         "name": "Magenta RealTime 2 Small",
         "about": "Google's model for beats and grooves. Needs an Apple Silicon Mac.",
+        "best_for": "Beats, loops and grooves",
+        "apple_only": True,
+        "requires": {
+            "computer": _APPLE_ONLY,
+            "memory": "8 GB. Uses up to 0.9 GB for a 30 second clip",
+            "speed": "About 36 seconds for a 30 second clip on an M1. Uses the graphics chip",
+        },
         "skills": [
             "Beats, with drums switched on or off by your prompt",
             "Loops and grooves",
@@ -124,6 +151,13 @@ MODELS: dict[str, dict[str, Any]] = {
     "stable-audio-small": {
         "name": "Stable Audio 3 Small Music",
         "about": "Stability AI's fast music model. Needs an Apple Silicon Mac.",
+        "best_for": "Instrumentals in many genres",
+        "apple_only": True,
+        "requires": {
+            "computer": _APPLE_ONLY,
+            "memory": "8 GB. Uses up to 3.0 GB for a 30 second clip",
+            "speed": "About 9 seconds for a 30 second clip on an M1. Uses the graphics chip",
+        },
         "skills": [
             "Instrumental music in many genres",
             "Descriptive prompts with a tempo in BPM",
@@ -139,6 +173,7 @@ MODELS: dict[str, dict[str, Any]] = {
             "name": "Stability AI Community License",
             "url": "https://stability.ai/community-license-agreement",
             "commercial": True,
+            "conditions": True,
             "note": "Commercial use allowed if you register with Stability AI and your yearly "
             "revenue is under US $1 million. Powered by Stability AI.",
         },
@@ -161,6 +196,7 @@ MODELS: dict[str, dict[str, Any]] = {
     },
 }
 _ACTIVE_FILE = DATA_DIR / "active_model"
+_imports = threading.Lock()
 
 
 def check(model_id: str) -> None:
@@ -201,12 +237,36 @@ def installed(model_id: str) -> bool:
 
 
 def missing_libraries(model_id: str) -> list[str]:
-    importlib.invalidate_caches()
-    return [
-        package
-        for module, package in MODELS[model_id]["libraries"].items()
-        if importlib.util.find_spec(module) is None
-    ]
+    # Python's import caches break when two requests clear them at the same time.
+    with _imports:
+        importlib.invalidate_caches()
+        return [
+            package
+            for module, package in MODELS[model_id]["libraries"].items()
+            if importlib.util.find_spec(module) is None
+        ]
+
+
+def unsuitable(model_id: str) -> str | None:
+    """Why this computer can never run the model, or None if it can."""
+    apple_silicon = sys.platform == "darwin" and platform.machine() == "arm64"
+    if MODELS[model_id].get("apple_only") and not apple_silicon:
+        return "Needs a Mac with Apple Silicon"
+    if sys.platform == "darwin" and int(platform.mac_ver()[0].split(".")[0]) < 14:
+        return "Needs macOS 14 or later"
+    return None
+
+
+def lacks_space(model_id: str) -> str | None:
+    """How much disk space the rest of the download needs, or None if there is enough."""
+    needed = total_bytes(model_id) - downloaded_bytes(model_id)
+    if not needed:
+        return None
+    needed += 200_000_000  # room for the system to keep working
+    place = next(p for p in (MODELS_DIR, *MODELS_DIR.parents) if p.exists())
+    if shutil.disk_usage(place).free < needed:
+        return f"Needs {needed / 1e9:.1f} GB of free disk space"
+    return None
 
 
 def problem(model_id: str) -> str | None:
@@ -273,10 +333,13 @@ def removable(model_id: str) -> list[Path]:
     return on_disk(model_id, files(model_id).keys() - needed)
 
 
+_DESCRIBED = ("name", "about", "best_for", "skills", "requires", "license", "output")
+
+
 def describe(model_id: str) -> dict:
     model = MODELS[model_id]
     return (
         {"id": model_id}
-        | {k: model[k] for k in ("name", "about", "skills", "license", "output")}
+        | {k: model[k] for k in _DESCRIBED}
         | {"adjustable": model.get("adjustable", True)}
     )  # has prompt strength and variety

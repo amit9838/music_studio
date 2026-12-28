@@ -25,20 +25,34 @@ analog bass and bright synth plucks, confident, clean recording, 120 BPM".
 
 ## Minimum requirements
 
-| | Minimum |
-|---|---|
-| System | macOS 14 on Apple Silicon, or 64-bit Linux with glibc 2.28 (such as Debian 10 or Ubuntu 20.04) |
-| Memory | 8 GB |
-| Disk space | About 500 MB to 1.7 GB for each model |
-| Software | [uv](https://docs.astral.sh/uv/), which also installs Python 3.11 if needed |
+| | macOS | Linux | Windows |
+|---|---|---|---|
+| System | macOS 14 or later | 64-bit, glibc 2.28 or later (such as Ubuntu 20.04) | Windows 10 or later, 64-bit |
+| Processor | Apple Silicon (M1 or later) | Intel, AMD or ARM | Intel or AMD |
+| Memory | 8 GB | 8 GB | 8 GB |
+| Models | All | MusicGen | MusicGen |
+| Tested | Yes, on an M1 with 8 GB | Not yet | Not yet |
 
-- **Tested on:** an Apple M1 Mac with 8 GB of memory. Linux should work but is untested.
-- **Windows:** not supported directly. WSL 2 may work, but is untested.
-- **Intel Macs:** not supported, because ONNX Runtime has no build for them.
-- **Models:** MusicGen runs on any supported system. Magenta RealTime 2 and Stable Audio 3
-  need Apple Silicon.
-- **Optional:** [FluidSynth](https://www.fluidsynth.org) for written music, and any
-  MCP client.
+You also need [uv](https://docs.astral.sh/uv/), which installs Python 3.11 if you do not have it.
+Optional: [FluidSynth](https://www.fluidsynth.org) for written music, and any MCP client.
+
+**Windows** also needs the
+[Microsoft Visual C++ Redistributable](https://learn.microsoft.com/cpp/windows/latest-supported-vc-redist).
+In the commands below, type `.venv\Scripts\python` instead of `.venv/bin/python`.
+
+**Intel Macs and Windows on ARM** are not supported, because some packages have no build for them.
+
+What each model needs, measured once on an Apple M1 with 8 GB while making a 30 second clip:
+
+| Model | Disk space | Peak memory | Time | Runs on |
+|---|---|---|---|---|
+| MusicGen Small 8-bit | 601 MB | 4.0 GB | 80 s | Processor |
+| MusicGen Small 4-bit | 475 MB | Not measured | Not measured | Processor |
+| Magenta RealTime 2 Small | 1.0 GB | 0.9 GB | 36 s | Graphics chip |
+| Stable Audio 3 Small Music | 1.7 GB | 3.0 GB | 9 s | Graphics chip |
+
+Shorter clips need less: MusicGen 8-bit used 2.2 GB for 10 seconds. The Models page says whether
+your computer can run each model.
 
 ## Quick start
 
@@ -76,6 +90,7 @@ folder. The web app does not need to run. The MCP page shows it with your paths 
 
 Some clients use another name for `mcpServers`, so check your client's documentation. Clients
 that read a project's `.mcp.json`, such as Claude Code, find the server when opened in this folder.
+That file is for macOS and Linux. On Windows, copy the settings from the MCP page instead.
 
 **The web app hosts it.** Press Start on the MCP page, then add `http://127.0.0.1:8000/mcp` to
 your client as a streamable HTTP server. All clients and the web page then share one loaded
@@ -98,6 +113,7 @@ whether it is ready:
 
     brew install fluid-synth          # macOS
     sudo apt install fluidsynth       # Debian or Ubuntu
+    choco install fluidsynth          # Windows, with Chocolatey
     .venv/bin/python main.py download soundfont
 
 The sounds are MuseScore General (MIT licence). That covers the sounds, not the tune:
@@ -130,9 +146,10 @@ next server to start moves the log to `data/music.old.log` and begins a new one.
 
 ## Models
 
-Use the Models page to download, mount, unmount or delete models. Only one model is
-mounted (in memory) at a time. The sidebar shows it and lets you switch. Your choice
-also applies to MCP clients. Making a clip mounts the model if needed, and it is unmounted
+Use the Models page to download, use, stop or delete models. Open a row to see the model's
+licence, its requirements and a prompt guide that you can copy. Only one model is in memory
+at a time. The sidebar shows it and lets you switch. Your choice also applies to MCP clients.
+Making a clip starts the model if needed, and it is stopped
 after 5 minutes without use (`idle_unload_seconds` in `config.toml`). To download from a terminal:
 
     .venv/bin/python main.py download magenta-small

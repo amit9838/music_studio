@@ -5,9 +5,11 @@ import tempfile
 import time
 from pathlib import Path
 
-_TEMP = tempfile.TemporaryDirectory()
+# Windows cannot delete files that are still open, such as the log, when the tests end.
+_TEMP = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+_folder = Path(_TEMP.name).as_posix()  # a backslash would be an escape in TOML
 _config = Path(_TEMP.name) / "config.toml"
-_config.write_text(f'[paths]\nmodels = "{_TEMP.name}/models"\ndata = "{_TEMP.name}/data"\n')
+_config.write_text(f'[paths]\nmodels = "{_folder}/models"\ndata = "{_folder}/data"\n')
 os.environ["MUSIC_STUDIO_CONFIG"] = str(_config)
 
 import numpy as np  # noqa: E402

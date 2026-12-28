@@ -9,7 +9,7 @@ Check the [minimum requirements](README.md#minimum-requirements). On an Apple Si
 
     uv sync --all-extras
 
-On Linux, use `uv sync`. The tests that need the Apple Silicon libraries are skipped.
+On Linux and Windows, use `uv sync`. The tests that need the Apple Silicon libraries are skipped.
 
 ## Check your change
 
@@ -17,7 +17,7 @@ On Linux, use `uv sync`. The tests that need the Apple Silicon libraries are ski
     uv run --all-extras ruff check
     uv run --all-extras ruff format
 
-Leave out `--all-extras` on Linux. On Apple Silicon keep it, because plain `uv sync`
+Leave out `--all-extras` on Linux and Windows. On Apple Silicon keep it, because plain `uv sync`
 and `uv run` remove the Magenta and Stable Audio libraries.
 
 Tests use a temporary folder and fake models, so they need no downloads and never touch your
@@ -28,6 +28,11 @@ To try a change without using your own library, copy `config.toml`, change its `
 `data` values, and start the app with it:
 
     MUSIC_STUDIO_CONFIG=/path/to/copy.toml .venv/bin/python main.py
+
+In PowerShell, run `$env:MUSIC_STUDIO_CONFIG = "C:\path\to\copy.toml"` first, then
+`.venv\Scripts\python main.py`.
+
+GitHub runs the checks on macOS, Linux and Windows for every push and pull request.
 
 ## Report a bug
 
@@ -57,6 +62,7 @@ Model files, soundfonts, your own `data/`, or music that you do not have the rig
     server/
       config.py            reads config.toml
       logs.py              shared log file
+      lock.py              lets processes take turns, on every system
       progress.py          shows clips made by MCP clients' own servers
       memory.py            memory use of a process
       library.py           saved tracks (SQLite and WAV files)

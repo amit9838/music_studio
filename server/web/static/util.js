@@ -61,6 +61,17 @@ export function when(time) {
   return date.toLocaleString([], {year, month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit'});
 }
 
+/** In a few words, whether clips made with a model may be used commercially. */
+export const terms = license => !license?.commercial ? 'Non-commercial' : license.conditions ? 'With conditions' : 'Commercial use';
+
+/** Copy text, and say on the button whether it worked. */
+export async function copy(node, text) {
+  const before = node.dataset.label ??= node.textContent;
+  try { await navigator.clipboard.writeText(text); label(node, 'check', 'Copied'); }
+  catch { label(node, 'warning', 'Copy failed'); }
+  setTimeout(() => label(node, 'copy', before), 1500);
+}
+
 export function showError(message) {
   if (message) label($('error'), 'warning', el('span', {textContent: message}));
   $('error').hidden = !message;

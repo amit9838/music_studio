@@ -23,7 +23,7 @@ generation queue. It is a general MCP server. Do not tie features, labels or doc
     uv run --all-extras ruff check
     uv run --all-extras ruff format
 
-On Linux, leave out `--all-extras`. On Apple Silicon keep it, or uv removes the MLX libraries.
+On Linux and Windows, leave out `--all-extras`. On Apple Silicon keep it, or uv removes the MLX libraries.
 
 - Run all three, and report failures and skipped checks as they are.
 - Add a test for every change in behaviour, including the error case.
@@ -76,8 +76,9 @@ On Linux, leave out `--all-extras`. On Apple Silicon keep it, or uv removes the 
 
 ## Portability
 
-- Support macOS on Apple Silicon and Linux. Put system-specific code behind a check with a
-  fallback, as `server/memory.py` does.
+- Support macOS on Apple Silicon, Linux and Windows. Put system-specific code behind a check with a
+  fallback, as `server/memory.py` and `server/lock.py` do. Windows cannot rename or delete a file
+  that is open.
 - Never commit a personal path, name, email address or token. Use relative paths, and check
   what else reads a path before changing its form.
 - Say "this computer", not "this Mac", unless it is only true of a Mac.

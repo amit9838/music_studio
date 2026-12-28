@@ -1,15 +1,16 @@
 // Starts the page: navigation, live updates and the form for new clips.
 import {barChart, blank, lineChart} from './charts.js';
-import {icon, label, modelChip} from './icons.js';
+import {icon, modelChip} from './icons.js';
 import {drawModels, drawSynth, switching, usable} from './models.js';
 import {drawJobs, drawTracks} from './tracks.js';
-import {$, SYNTH, api, bytes, el, redraw, seconds, showError} from './util.js';
+import {$, SYNTH, api, bytes, copy, el, redraw, seconds, showError, terms} from './util.js';
 
-const PAGES = ['overview', 'library', 'models', 'mcp', 'logs', 'guide'];
+const PAGES = ['overview', 'library', 'models', 'mcp', 'logs', 'help', 'about'];
+const HELP = ['help', 'about'];  // tabs of the Help page
 const HISTORY = 5 * 60 * 1000;
 const SETTINGS = ['seconds', 'guidance', 'temperature'];
 const memory = [];
-let page = 'overview', timer, latest = null, turn = 0, guideChoice = '', guideShown = '', guideMounted = '', showMounting = false;
+let page = 'overview', timer, latest = null, turn = 0, showMounting = false;
 
 /** Do something, report a problem if there is one, then update the page. */
 async function run(action) {
@@ -71,40 +72,14 @@ function draw() {
   drawModels(models, run);
   drawSynth(status.synth);
   if (models.error) showError('Download failed: ' + models.error);
-  if (models.mount.error) showError('Could not mount the model. ' + models.mount.error);
+  if (models.mount.error) showError('Could not start the model. ' + models.mount.error);
   drawMount(latest);
   drawJobs(jobs, run);
   drawTracks({tracks, models: models.models}, {run, reuse});
   drawTiles(latest);
   drawMcp(status);
-  $('disk').textContent = `Models use ${bytes(status.model_disk)} of disk space.`;
+  $('disk').textContent = `${bytes(status.model_disk)} used on disk`;
   if (page === 'overview') drawCharts(latest);
-  if (page === 'guide') drawGuide(models);
-}
-
-/** Show the guide for the mounted model, or for another one picked on the page. */
-async function drawGuide({models, mount}) {
-  const mounted = mount.next || mount.model || '';
-  if (mounted !== guideMounted) guideChoice = '';  // follow a newly mounted model
-  guideMounted = mounted;
-  const pick = $('guidePick'), wanted = guideChoice || mounted;
-  redraw(pick, [models.map(m => m.id), mounted, !wanted], () => [
-    ...(wanted ? [] : [el('option', {value: '', textContent: 'Select a model', disabled: true})]),
-    ...models.map(m => el('option', {value: m.id, textContent: m.name + (m.id === mounted ? ' (mounted)' : '')})),
-  ]);
-  pick.value = wanted;
-  $('guideEmpty').hidden = Boolean(wanted);
-  $('guideText').hidden = $('guideCopy').hidden = !wanted;
-  if (guideShown === wanted) return;
-  guideShown = wanted;
-  if (!wanted) return;
-  try {
-    const text = await api('prompt-guide?model=' + wanted);
-    if (guideShown === wanted) $('guideText').textContent = text;
-  } catch (error) {
-    guideShown = '';
-    showError(error.message);
-  }
 }
 
 /** One short description of what the studio is doing, for the sidebar and the first tile. */
@@ -112,11 +87,11 @@ function studioState({jobs, models}) {
   const {state, model, next} = models.mount;
   const name = id => models.models.find(m => m.id === id)?.name;
   const running = jobs.find(j => j.status === 'running' && !j.external) || jobs.find(j => j.status === 'running');
-  if (state === 'unmounting' || state === 'mounting') return {dot: 'busy', text: state === 'mounting' ? 'Mounting' : 'Unmounting', detail: name(model)};
+  if (state === 'unmounting' || state === 'mounting') return {dot: 'busy', text: state === 'mounting' ? 'Starting' : 'Stopping', detail: name(model)};
   if (running) return {dot: 'busy making', text: `Generating ${running.progress}%`, detail: running.external ? 'From an MCP client' : next && next !== model ? `Then switches to ${name(next)}` : name(model) || ''};
-  if (next && next !== model) return {dot: 'busy', text: model ? 'Unmounting' : 'Mounting', detail: name(model || next)};
+  if (next && next !== model) return {dot: 'busy', text: model ? 'Stopping' : 'Starting', detail: name(model || next)};
   if (state === 'mounted') return {dot: 'on', text: 'Ready', detail: name(model)};
-  return {dot: 'off', text: 'Not ready', detail: models.models.some(usable) ? 'Mount a model' : 'Download a model'};
+  return {dot: 'off', text: 'Not ready', detail: models.models.some(usable) ? 'Choose a model' : 'Download a model'};
 }
 
 function drawMount({jobs, models}) {
@@ -126,8 +101,8 @@ function drawMount({jobs, models}) {
   const running = jobs.find(j => j.status === 'running' && !j.external) || jobs.find(j => j.status === 'running');
   $('dot').className = 'dot ' + dot;
   if ($('sideState').textContent !== text) $('sideState').textContent = text;
-  const shown = running?.external && dot === 'busy making' ? running.model : text === 'Unmounting' || running ? model || next : current;  // what the status is about
-  $('mountName').textContent = models.models.find(m => m.id === shown)?.name || (ready.length ? 'Mount a model' : 'Download a model');
+  const shown = running?.external && dot === 'busy making' ? running.model : text === 'Stopping' || running ? model || next : current;  // what the status is about
+  $('mountName').textContent = models.models.find(m => m.id === shown)?.name || (ready.length ? 'Choose a model' : 'Download a model');
   $('mountBar').hidden = !running || switching(models.mount) && state !== 'mounted';
   $('mountBar').style.width = (running?.progress || 0) + '%';
   $('mountEject').hidden = state !== 'mounted';
@@ -138,7 +113,7 @@ function drawMount({jobs, models}) {
       $('mountMenu').hidePopover();
       if (!chosen) run(() => api('models/active', 'PUT', {id: m.id}));
     }}, modelChip(m.id), el('strong', {textContent: m.name}),
-      el('span', {className: 'hint', textContent: `${m.license.commercial ? 'Commercial use' : 'Non-commercial'}, ${bytes(m.total)}`}));
+      el('span', {className: 'hint', textContent: `${terms(m.license)}, ${bytes(m.total)}`}));
     if (chosen) {
       node.setAttribute('aria-current', 'true');
       node.append(icon('check'));
@@ -209,15 +184,17 @@ async function drawLogs() {
 }
 
 function showPage() {
+  if (location.hash === '#guide') return location.replace('#models');  // the guides moved there
   const wanted = location.hash.slice(1);
   page = PAGES.includes(wanted) ? wanted : 'overview';
   for (const name of PAGES) $(name + '-page').hidden = name !== page;
-  for (const link of document.querySelectorAll('nav a')) {
-    if (link.hash === '#' + page) link.setAttribute('aria-current', 'page');
+  const help = HELP.includes(page);
+  $('helpTabs').hidden = !help;
+  for (const link of document.querySelectorAll('nav a, .tabs a')) {
+    if (link.hash === '#' + page || help && link.matches('nav [href="#help"]')) link.setAttribute('aria-current', 'page');
     else link.removeAttribute('aria-current');
   }
   scrollTo(0, 0);
-  guideChoice = guideShown = '';  // start from the mounted model
   draw();
   update();
 }
@@ -269,15 +246,9 @@ $('theme').addEventListener('change', event => {
 });
 const theme = document.documentElement.dataset.theme;
 ($('theme').querySelector(`[value="${theme}"]`) || $('theme').querySelector('input')).checked = true;
-$('guidePick').addEventListener('change', () => { guideChoice = $('guidePick').value; draw(); });
 for (const id of ['search', 'commercial']) $(id).addEventListener('input', draw);
 for (const node of document.querySelectorAll('[data-copy]')) {
-  const text = node.textContent;
-  node.onclick = async () => {
-    try { await navigator.clipboard.writeText($(node.dataset.copy).textContent); label(node, 'check', 'Copied'); }
-    catch { label(node, 'warning', 'Copy failed'); }
-    setTimeout(() => { label(node, 'copy', text); }, 1500);
-  };
+  node.onclick = () => copy(node, $(node.dataset.copy).textContent);
 }
 $('clearLogs').addEventListener('click', () => {
   if (confirm('Clear all logs? This cannot be undone.')) run(() => api('logs', 'DELETE'));
@@ -286,6 +257,7 @@ addEventListener('hashchange', showPage);
 new ResizeObserver(() => { if (latest && page === 'overview') drawCharts(latest); }).observe($('overview-page'));
 
 api('config').then(config => {
+  $('version').textContent = 'Version ' + config.version;
   $('seconds').max = config.max_seconds;
   $('seconds').value = config.default_seconds;
   $('guidance').value = config.guidance;

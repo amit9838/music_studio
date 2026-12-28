@@ -21,7 +21,7 @@
     <a href="#models" data-icon="models">Models</a>
     <a href="#mcp" data-icon="plug">MCP</a>
     <a href="#logs" data-icon="logs">Logs</a>
-    <a href="#guide" data-icon="guide">Prompt guide</a>
+    <a href="#help" data-icon="help">Help</a>
   </nav>
   <button type="button" class="mount" id="mount" popovertarget="mountMenu" aria-describedby="sideState">
     <span class="mount-text">
@@ -34,7 +34,7 @@
   <div class="mount-menu" id="mountMenu" popover aria-label="Choose a model">
     <div id="mountList"></div>
     <div class="mount-foot">
-      <button type="button" id="mountEject" data-icon="eject">Unmount</button>
+      <button type="button" id="mountEject" data-icon="eject">Stop using</button>
       <a href="#models">Manage models</a>
     </div>
   </div>
@@ -119,12 +119,10 @@
   </section>
 
   <section id="models-page" class="page" hidden>
-    <h1>Models</h1>
-    <p class="hint lead">Only one model is mounted at a time. Your choice also applies to MCP clients. Deleting a model keeps your tracks. <span id="disk"></span></p>
-    <div id="modelList" class="models"></div>
-    <h2 class="group">Written music</h2>
-    <p class="hint lead">FluidSynth is not an AI model. An AI assistant writes the notes over MCP and it plays them with sampled instruments, so it needs no mounting.</p>
-    <div id="synthCard" class="models"></div>
+    <div class="head title"><div><h1>Models</h1><p>Choose the model that makes your clips. MCP clients use the same one.</p></div><span class="hint" id="disk"></span></div>
+    <div id="modelList"></div>
+    <h2 class="list-title">Note-by-note music</h2>
+    <div class="list" id="synthRow"></div>
   </section>
 
   <section id="mcp-page" class="page" hidden>
@@ -149,15 +147,53 @@
     <pre id="logText" class="tall" tabindex="0" aria-label="Logs"></pre>
   </section>
 
-  <section id="guide-page" class="page" hidden>
-    <div class="head"><h1>Prompt guide</h1><button type="button" class="primary" id="guideCopy" data-copy="guideText" data-icon="copy">Copy guide</button></div>
-    <p class="hint lead">Paste this into any AI assistant, then ask it for music prompts. Each model needs its own kind of prompt.</p>
-    <div class="filters">
-      <label for="guidePick">Guide for</label>
-      <select id="guidePick"></select>
+  <div id="helpTabs" class="page" hidden>
+    <h1>Help</h1>
+    <div class="tabs" role="navigation" aria-label="Help">
+      <a href="#help">Getting started</a>
+      <a href="#about">About</a>
     </div>
-    <p class="blank" id="guideEmpty" hidden>Select a model to see its guide.</p>
-    <pre id="guideText"></pre>
+  </div>
+
+  <section id="help-page" class="page" hidden>
+    <ol class="panel narrow steps">
+      <li><h2>Choose a model</h2><p>Download one on the <a href="#models">Models</a> page, then press Use. The list shows what each model is best for and whether you may use its clips commercially.</p></li>
+      <li><h2>Make a clip</h2><p>On the <a href="#overview">Overview</a> page, describe the genre, instruments, mood and tempo, then press Generate. For tips and examples, open a model on the <a href="#models">Models</a> page and look at its prompt guide. Finished clips are saved in your <a href="#library">Library</a>.</p></li>
+      <li><h2>Connect an AI assistant</h2><p>Any MCP client can make music through this app. The <a href="#mcp">MCP</a> page has the address and settings to copy.</p></li>
+      <li><h2>Ask for written music</h2><p>With FluidSynth, a connected assistant can write a piece note by note, up to 10 minutes long. The <a href="#models">Models</a> page shows whether it is ready and how to set it up.</p></li>
+      <li><h2>If something goes wrong</h2><p>Look at the <a href="#logs">Logs</a> page first. You can report a problem on <a href="https://github.com/amit9838/music_studio/issues" target="_blank" rel="noopener">GitHub</a>. Logs contain your prompts, so remove anything private before you share them.</p></li>
+    </ol>
+  </section>
+
+  <section id="about-page" class="page" hidden>
+    <header class="hero">
+      <svg class="hero-wave" viewBox="0 0 644 180" preserveAspectRatio="xMaxYMid slice" aria-hidden="true"><path d="M7 82v16M21 65v49M35 55v71M49 52v77M63 55v70M77 63v54M91 73v35M105 80v20M119 81v18M133 80v21M147 71v37M161 60v60M175 49v82M189 41v97M203 40v99M217 48v85M231 62v55M245 82v17M259 60v61M273 40v100M287 26v127M301 21v137M315 26v129M329 38v105M343 55v70M357 74v32M371 74v32M385 63v54M399 59v61M413 62v56M427 69v42M441 77v25M455 80v20M469 78v24M483 82v17M497 72v36M511 59v62M525 46v88M539 36v107M553 33v113M567 39v103M581 52v76M595 72v36M609 70v41M623 48v83M637 33v115"/></svg>
+      <img src="/static/logo.svg" alt="" width="84" height="84">
+      <div>
+        <div class="hero-name"><h2>Music Studio</h2><span id="version"></span></div>
+        <p class="by">Created by <a href="https://github.com/amit9838" target="_blank" rel="noopener">Amit Chaudhary</a></p>
+        <p>Make instrumental music on your own computer, from this page or any MCP client.</p>
+        <div class="actions"><a class="button light" href="https://github.com/amit9838/music_studio" target="_blank" rel="noopener">View on GitHub</a><a class="button" href="https://github.com/amit9838/music_studio/issues" target="_blank" rel="noopener">Report a problem</a></div>
+      </div>
+    </header>
+    <div class="features">
+      <div class="panel"><span class="chip green" data-icon="lock"></span><h2>Runs locally</h2><p>Music is made on this computer, and your tracks are saved here.</p></div>
+      <div class="panel"><span class="chip pink" data-icon="library"></span><h2>Two ways to make music</h2><p>Describe a clip, or have an assistant write a piece note by note.</p></div>
+      <div class="panel"><span class="chip violet" data-icon="plug"></span><h2>Works with any MCP client</h2><p>Connect the assistant or code editor you prefer.</p></div>
+    </div>
+    <h2>Credits</h2>
+    <div class="panel flush credits"><table>
+      <thead><tr><th>Project</th><th>Made by</th><th>Licence</th></tr></thead>
+      <tbody>
+        <tr><td><div class="with-chip"><span class="chip violet" data-icon="wave"></span><strong>MusicGen Small</strong></div></td><td>Meta, converted by Xenova</td><td><span class="badge">CC BY-NC 4.0</span></td></tr>
+        <tr><td><div class="with-chip"><span class="chip pink" data-icon="drum"></span><strong>Magenta RealTime 2</strong></div></td><td>Google</td><td><span class="badge">CC BY 4.0, code Apache 2.0</span></td></tr>
+        <tr><td><div class="with-chip"><span class="chip violet" data-icon="sparkle"></span><strong>Stable Audio 3 Small Music</strong></div></td><td>Stability AI</td><td><span class="badge">Stability AI Community License, code MIT</span></td></tr>
+        <tr><td><div class="with-chip"><span class="chip pink" data-icon="library"></span><strong>FluidSynth</strong></div></td><td>Peter Hanappe and others</td><td><span class="badge">LGPL 2.1 or later</span></td></tr>
+        <tr><td><div class="with-chip"><span class="chip pink" data-icon="library"></span><strong>MuseScore General sounds</strong></div></td><td>S. Christian Collins, from work by Frank Wen and Michael Cowgill</td><td><span class="badge">MIT</span></td></tr>
+      </tbody>
+    </table></div>
+    <p class="hint">Powered by Stability AI. The models and instrument sounds keep their own licences.</p>
+    <footer class="foot"><span>© 2026 Amit Chaudhary</span><span class="links"><a href="https://github.com/amit9838/music_studio/blob/main/LICENSE" target="_blank" rel="noopener">MIT licence</a><a href="https://github.com/amit9838/music_studio/blob/main/CONTRIBUTING.md" target="_blank" rel="noopener">Contribute</a></span></footer>
   </section>
 </main>
 

@@ -11,7 +11,7 @@ from fastapi.responses import PlainTextResponse
 from pydantic import BaseModel
 
 from .. import library, synth
-from ..config import GEN, MODELS_DIR, ROOT, GenerationConfig
+from ..config import GEN, MODELS_DIR, ROOT, VERSION
 from ..jobs import queue
 from ..logs import clear_log, log, read_log
 from ..memory import process_memory
@@ -26,8 +26,9 @@ class McpState(BaseModel):
 
 
 @router.get("/config")
-def config() -> GenerationConfig:
-    return GEN
+def config() -> dict:
+    """The app's version and its generation defaults."""
+    return GEN.model_dump() | {"version": VERSION}
 
 
 _process = psutil.Process()
@@ -73,7 +74,11 @@ def status() -> dict:
         "system_memory_total": memory.total,
         "app_cpu": _process.cpu_percent() / cores,
         "tracks": len(tracks),
-        "synth": synth.describe() | {"pieces": sum(t["model"] == synth.MODEL for t in tracks)},
+        "synth": synth.describe()
+        | {
+            "pieces": sum(t["model"] == synth.MODEL for t in tracks),
+            "total": synth.SOUNDFONT_SIZE,
+        },
         "mcp_enabled": McpSwitch.enabled,
         "mcp_url": MCP_URL,
         "mcp_config": _MCP_CONFIG,

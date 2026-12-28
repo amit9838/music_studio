@@ -18,7 +18,7 @@ import soundfile as sf
 from pydantic import BaseModel, ConfigDict, Field
 
 from . import library
-from .config import AUDIO_DIR, MODELS_DIR, ROOT
+from .config import AUDIO_DIR, MODELS_DIR, PYTHON, ROOT
 from .logs import log
 
 MODEL = "fluidsynth"  # stands in for a model id in the library
@@ -29,11 +29,10 @@ SOUNDFONT_URL = (
 SOUNDFONT_SIZE = 39_900_972
 SOUNDFONT_SHA256 = "5b85b6c2c61d10b2b91cddd41efcce7b25cd31c8271d511c73afafbef20b6fa3"
 
-INSTALL = (
-    "brew install fluid-synth"
-    if sys.platform == "darwin"
-    else "sudo apt install fluidsynth (or your system's own package manager)"
-)
+INSTALL = {
+    "darwin": "brew install fluid-synth",
+    "win32": "choco install fluidsynth (needs Chocolatey)",
+}.get(sys.platform, "sudo apt install fluidsynth (or your system's own package manager)")
 
 TICKS = 480  # per beat
 DRUM_CHANNEL = 9
@@ -243,8 +242,8 @@ def problem() -> str | None:
         return f"FluidSynth is not installed. Run: {INSTALL}"
     if not SOUNDFONT.is_file() or SOUNDFONT.stat().st_size != SOUNDFONT_SIZE:
         return (
-            "The instrument sounds are not downloaded. Run: "
-            f"cd '{ROOT}' && .venv/bin/python main.py download soundfont"
+            "The instrument sounds are not downloaded. Run "
+            f'"{PYTHON} main.py download soundfont" in {ROOT}'
         )
     return None
 

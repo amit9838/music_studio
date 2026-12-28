@@ -1,5 +1,6 @@
 import io
 import re
+import tomllib
 from types import SimpleNamespace
 
 import pytest
@@ -153,3 +154,15 @@ def test_connection_details_suit_any_client(client):
     status = client.get("/api/status").json()
     assert status["mcp_url"].endswith("/mcp")
     assert status["mcp_config"]["mcpServers"]["musicgen"]["args"][-1] == "mcp"
+
+
+def test_config_has_the_version_and_defaults(client):
+    config = client.get("/api/config").json()
+    version = tomllib.loads((system.ROOT / "pyproject.toml").read_text())["project"]["version"]
+    assert (config["version"], config["default_seconds"]) == (version, 10)
+
+
+def test_every_page_in_the_menu_exists(client):
+    page = client.get("/").text
+    for name in set(re.findall(r'href="#([a-z]+)"', page)):
+        assert f'id="{name}-page"' in page, name

@@ -1,6 +1,6 @@
 // The library table, the latest tracks, jobs in progress and the player.
 import {icon, modelChip} from './icons.js';
-import {$, SYNTH, api, button, el, fileSize, iconOnly, redraw, seconds, when} from './util.js';
+import {$, SYNTH, api, button, el, fileSize, iconOnly, redraw, seconds, terms, when} from './util.js';
 
 const audio = $('audio');
 let playing = null;
@@ -9,7 +9,7 @@ const audioUrl = track => `/api/tracks/${track.id}/audio`;
 
 export function badge(model) {
   const allowed = model?.license.commercial;
-  return el('span', {className: 'badge' + (allowed ? ' ok' : '')}, ...(allowed ? [icon('check')] : []), allowed ? 'Commercial use' : 'Non-commercial');
+  return el('span', {className: 'badge' + (!allowed ? '' : model.license.conditions ? ' some' : ' ok')}, ...(allowed ? [icon(model.license.conditions ? 'warning' : 'check')] : []), terms(model?.license));
 }
 
 function play(track, modelName) {

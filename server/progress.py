@@ -39,8 +39,8 @@ def shared() -> list[dict]:
         try:
             data = json.loads(file.read_text())
             running = psutil.Process(int(file.stem)).create_time() == data["started"]
-        except FileNotFoundError:
-            continue  # its jobs just finished
+        except OSError:
+            continue  # its jobs just finished, or it is writing them right now
         except psutil.NoSuchProcess:
             running = False
         if running:

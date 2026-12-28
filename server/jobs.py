@@ -1,6 +1,5 @@
 """The generation queue shared by the web UI and MCP server."""
 
-import fcntl
 import random
 import re
 import threading
@@ -15,7 +14,8 @@ import numpy as np
 import soundfile as sf
 
 from . import library
-from .config import AUDIO_DIR, DATA_DIR, GEN, ROOT
+from .config import AUDIO_DIR, DATA_DIR, GEN, PYTHON, ROOT
+from .lock import FileLock
 from .logs import log, source
 from .model import catalog, engine
 
@@ -85,8 +85,8 @@ class JobQueue:
         model_id = model or catalog.active()
         if catalog.problem(model_id):
             raise ValueError(
-                "No music model is ready. Use the Models page in the web UI, or run: "
-                f"cd '{ROOT}' && .venv/bin/python main.py download"
+                "No music model is ready. Use the Models page in the web UI, or run "
+                f'"{PYTHON} main.py download" in {ROOT}'
             )
         job = {
             "id": uuid.uuid4().hex[:8],
@@ -211,14 +211,12 @@ class JobQueue:
     @contextmanager
     def _turn(self, job: Job) -> Iterator[None]:
         """Wait until no other process is generating: the web UI and MCP server take turns."""
-        with open(DATA_DIR / ".generate.lock", "w") as lock:
+        with FileLock(DATA_DIR / ".generate.lock") as lock:
             while True:
                 self._check(job)
-                try:
-                    fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                if lock.acquire():
                     break
-                except BlockingIOError:
-                    time.sleep(0.5)
+                time.sleep(0.5)
             yield
 
     def _load_model(self, model_id: str) -> None:

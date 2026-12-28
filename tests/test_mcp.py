@@ -1,4 +1,5 @@
 import asyncio
+import sys
 
 import pytest
 from conftest import install
@@ -72,6 +73,7 @@ def test_web_jobs_keep_their_own_label(ready, written):
     assert "[mcp]" not in written()
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows cannot replace an open file")
 def test_log_continues_after_the_file_is_replaced(written):
     logs.log.info("first")
     logs.LOG_FILE.replace(logs.LOG_FILE.with_suffix(".old.log"))
@@ -111,3 +113,20 @@ def test_model_that_cannot_be_used_is_refused(ready, model, reason):
     with pytest.raises(ValueError, match=reason):
         asyncio.run(mcp_server.generate_music("calm piano", 1, model=model))
     assert not queue.jobs
+
+
+def test_a_log_that_cannot_be_moved_is_kept(monkeypatch, tmp_path):
+    file = tmp_path / "music.log"
+    file.write_text("x" * 1_000_001)
+
+    def refuse(*_):
+        raise PermissionError
+
+    monkeypatch.setattr(logs, "LOG_FILE", file)
+    monkeypatch.setattr(type(file), "replace", refuse)
+    before = logs.log.handlers[:]
+    logs.setup_logging("web")
+    for handler in set(logs.log.handlers) - set(before):
+        logs.log.removeHandler(handler)
+        handler.close()
+    assert file.stat().st_size > 1_000_000
