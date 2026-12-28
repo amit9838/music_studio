@@ -105,8 +105,8 @@ p.lead { max-width: 80ch; margin: -12px 0 20px; }
 .notice.bad { border-color: currentColor; }
 
 /* Tiles */
-.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 1px; margin: 0 0 20px; overflow: hidden; background: var(--line); border: 1px solid var(--line); border-radius: 12px; }
-.tiles > div { padding: 16px 20px; background: var(--panel); }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 1px; margin: 0 0 20px; overflow: hidden; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; }
+.tiles > div { padding: 16px 20px; box-shadow: 0 0 0 1px var(--line); }
 .tiles dt { color: var(--muted); font-size: .8125rem; }
 .tiles dd { margin: 0; }
 .tiles .hint { display: block; line-height: 1.4; }
@@ -133,6 +133,7 @@ summary { margin-top: 16px; color: var(--muted); cursor: pointer; }
 #go { width: 100%; margin-top: 20px; padding: 11px; font-size: 1rem; }
 progress { width: 100%; height: 8px; accent-color: var(--accent); }
 .filters { display: flex; flex-wrap: wrap; gap: 12px 20px; align-items: center; margin-bottom: 16px; }
+.filters .end { margin-left: auto; }
 .filters select { width: auto; max-width: 100%; background: var(--panel); }
 .filters input[type=search] { width: 280px; background: var(--panel); }
 .check { display: flex; gap: 8px; align-items: center; }
@@ -159,6 +160,8 @@ td.prompt { min-width: 180px; overflow-wrap: anywhere; }
 td .actions { flex-wrap: nowrap; }
 .num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .models { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 20px; }
+.group { margin: 32px 0 0; }
+.group + .lead { margin-top: 4px; }
 .model { display: flex; flex-direction: column; }
 .model.active { border-color: var(--accent); }
 .model > p { margin: 10px 0 0; }

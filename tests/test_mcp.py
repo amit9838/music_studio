@@ -11,7 +11,15 @@ from server.model import catalog
 
 def test_tools():
     tools = {tool.name for tool in asyncio.run(mcp_server.mcp.list_tools())}
-    assert tools == {"generate_music", "check_music", "list_music", "list_models", "prompt_guide"}
+    assert tools == {
+        "generate_music",
+        "check_music",
+        "list_music",
+        "list_models",
+        "prompt_guide",
+        "compose_music",
+        "list_instruments",
+    }
 
 
 def test_generate_and_check(ready):

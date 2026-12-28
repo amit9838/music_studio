@@ -1,4 +1,4 @@
-"""Lets the dashboard show clips being made by MCP servers that Claude started itself.
+"""Lets the dashboard show clips being made by servers that MCP clients started themselves.
 
 Each of those processes keeps a small file of its unfinished jobs, which the web app reads.
 """

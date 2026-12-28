@@ -1,7 +1,7 @@
 // The Models page and the model picker.
 import {modelChip} from './icons.js';
 import {badge} from './tracks.js';
-import {$, api, button, bytes, el, redraw} from './util.js';
+import {$, SYNTH, api, button, bytes, el, redraw} from './util.js';
 
 export const usable = model => model.installed && !model.install;
 
@@ -50,6 +50,22 @@ function card(model, data, run) {
   if (busy) node.append(el('progress', {max: model.total, ariaLabel: 'Download progress'}));
   node.append(actions);
   return node;
+}
+
+/** The card for FluidSynth, which plays the pieces that MCP clients write. */
+export function drawSynth(synth) {
+  if (!synth) return;  // the server is older than this page
+  const {ready, problem, instruments, drum_kits: kits, pieces} = synth;
+  redraw($('synthCard'), synth, () => [el('article', {className: 'panel model'},
+    el('div', {className: 'with-chip'}, modelChip(SYNTH.id), el('div', {}, el('h2', {textContent: SYNTH.name}),
+      el('span', {className: 'hint with-dot'}, el('span', {className: 'dot ' + (ready ? 'on' : 'off')}), ready ? 'Ready' : 'Not ready'))),
+    el('p', {textContent: 'Plays exact melodies, chords and rhythms, for pieces of up to 10 minutes.'}),
+    ...(ready ? [] : [el('p', {className: 'hint', textContent: problem})]),
+    el('ul', {}, ...[`${instruments.length} instruments and ${kits.length} drum kits`, 'Up to 15 parts, plus drums', 'Saves a WAV and a MIDI file'].map(text => el('li', {textContent: text}))),
+    el('p', {}, badge(SYNTH), ' MuseScore General sounds, MIT licence'),
+    el('p', {className: 'hint', textContent: "This covers the sounds. A piece based on someone else's song still needs their permission."}),
+    el('details', {}, el('summary', {textContent: 'All instruments'}), el('p', {className: 'hint', textContent: [...instruments, ...kits].join(', ')})),
+    el('p', {className: 'hint', textContent: `${pieces} in your library. To make one, ask your connected AI assistant: "Compose a calm piano and strings piece".`}))]);
 }
 
 export function drawModels(data, run) {

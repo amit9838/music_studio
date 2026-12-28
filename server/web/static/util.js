@@ -47,7 +47,12 @@ export function redraw(host, data, build) {
   host.replaceChildren(...build());
 }
 
+/** Pieces that an MCP client wrote note by note. It is not a model, but its tracks are shown like one's. */
+export const SYNTH = {id: 'fluidsynth', name: 'FluidSynth', license: {commercial: true}};
+
 export const bytes = n => n >= 1e9 ? (n / 1e9).toFixed(1) + ' GB' : Math.round(n / 1e6) + ' MB';
+/** The size of a track, which is often only a few megabytes. */
+export const fileSize = n => n >= 1e8 ? bytes(n) : n >= 1e6 ? (n / 1e6).toFixed(1) + ' MB' : Math.ceil(n / 1e3) + ' KB';
 export const seconds = n => +n.toFixed(1) + ' s';
 /** A short date and time, with the year only when it is not this year. */
 export function when(time) {

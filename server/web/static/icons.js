@@ -3,7 +3,7 @@ const PATHS = {
   overview: 'M4 4h7v9H4zM13 4h7v5h-7zM13 12h7v8h-7zM4 16h7v4H4z',
   library: 'M9 18V5l11-2v13M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM20 16a3 3 0 1 1-6 0 3 3 0 0 1 6 0z',
   models: 'm12 3 9 5-9 5-9-5zM3 12.5l9 5 9-5M3 17l9 5 9-5',
-  claude: 'M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4',
+  plug: 'M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4',
   logs: 'M4 5h16v14H4zM7.5 9.5 10 12l-2.5 2.5M12.5 15H16',
   guide: 'M12 6.5C10 5 7 4.5 3 4.5v14c4 0 7 .5 9 2 2-1.5 5-2 9-2v-14c-4 0-7 .5-9 2zM12 6.5v14',
   wave: 'M3 10v4M7.5 6v12M12 3v18M16.5 7v10M21 10v4',
@@ -50,7 +50,7 @@ function chip(name, hue) {
 }
 
 /** The icon and colour that stand for a kind of model. */
-export const modelChip = id => id.startsWith('magenta') ? chip('drum', 'pink') : id.startsWith('stable') ? chip('sparkle', 'violet') : chip('wave', 'violet');
+export const modelChip = id => id.startsWith('magenta') ? chip('drum', 'pink') : id.startsWith('stable') ? chip('sparkle', 'violet') : id === 'fluidsynth' ? chip('library', 'pink') : chip('wave', 'violet');
 
 /** Add the icons named in the page's HTML. */
 for (const node of document.querySelectorAll('[data-icon]')) node.prepend(icon(node.dataset.icon));

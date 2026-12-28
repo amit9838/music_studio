@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Music Studio</title>
+<link rel="icon" type="image/svg+xml" href="/static/logo.svg">
 <script>
   // Runs before the first paint, so the page never flashes in the wrong theme.
   try { document.documentElement.dataset.theme = localStorage.getItem('theme') || 'auto'; } catch {}
@@ -18,7 +19,7 @@
     <a href="#overview" data-icon="overview">Overview</a>
     <a href="#library" data-icon="library">Library <span class="count" id="navTracks"></span></a>
     <a href="#models" data-icon="models">Models</a>
-    <a href="#claude" data-icon="claude">MCP</a>
+    <a href="#mcp" data-icon="plug">MCP</a>
     <a href="#logs" data-icon="logs">Logs</a>
     <a href="#guide" data-icon="guide">Prompt guide</a>
   </nav>
@@ -109,28 +110,35 @@
     <div class="filters">
       <input id="search" type="search" placeholder="Search prompts" aria-label="Search prompts">
       <label class="check"><input id="commercial" type="checkbox"> Commercial use allowed</label>
-      <span class="hint" id="shown"></span>
+      <span class="hint end" id="shown" role="status"></span>
     </div>
     <div class="panel flush"><table>
-      <thead><tr><th><span class="sr">Play</span></th><th>Prompt</th><th>Model</th><th class="num">Length</th><th class="num">Made in</th><th>Created</th><th><span class="sr">Actions</span></th></tr></thead>
+      <thead><tr><th><span class="sr">Play</span></th><th>Prompt</th><th>Model</th><th class="num">Length</th><th class="num">Size</th><th class="num">Made in</th><th>Created</th><th><span class="sr">Actions</span></th></tr></thead>
       <tbody id="tracks"></tbody>
     </table><p id="empty" class="blank" hidden></p></div>
   </section>
 
   <section id="models-page" class="page" hidden>
     <h1>Models</h1>
-    <p class="hint lead">Only one model is mounted at a time. Your choice also applies to Claude. Deleting a model keeps your tracks. <span id="disk"></span></p>
+    <p class="hint lead">Only one model is mounted at a time. Your choice also applies to MCP clients. Deleting a model keeps your tracks. <span id="disk"></span></p>
     <div id="modelList" class="models"></div>
+    <h2 class="group">Written music</h2>
+    <p class="hint lead">FluidSynth is not an AI model. An AI assistant writes the notes over MCP and it plays them with sampled instruments, so it needs no mounting.</p>
+    <div id="synthCard" class="models"></div>
   </section>
 
-  <section id="claude-page" class="page" hidden>
+  <section id="mcp-page" class="page" hidden>
     <h1>MCP</h1>
     <div class="panel narrow">
       <div class="head"><h2 class="with-dot"><span class="dot" id="mcpDot"></span>MCP server: <span id="mcpState"></span></h2><button type="button" class="primary" id="mcpToggle">Start</button></div>
-      <p>Lets Claude make music through this app and share its loaded model.</p>
-      <p>To connect Claude Code, start the server and run this once:</p>
-      <pre id="mcpCommand"></pre>
-      <button type="button" data-copy="mcpCommand" data-icon="copy">Copy command</button>
+      <p>Lets any MCP client, such as an AI assistant or a code editor, make music through this app and share its loaded model.</p>
+      <p>Start the server, then add this address to your client as a streamable HTTP server:</p>
+      <pre id="mcpUrl"></pre>
+      <button type="button" data-copy="mcpUrl" data-icon="copy">Copy address</button>
+      <h2 class="group">Or let your client start it</h2>
+      <p>This works without the web app. Most clients accept this in their MCP settings file:</p>
+      <pre id="mcpConfig"></pre>
+      <button type="button" data-copy="mcpConfig" data-icon="copy">Copy settings</button>
       <p class="hint" id="clients"></p>
     </div>
   </section>

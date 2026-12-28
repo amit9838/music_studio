@@ -1,11 +1,11 @@
 // Starts the page: navigation, live updates and the form for new clips.
 import {barChart, blank, lineChart} from './charts.js';
 import {icon, label, modelChip} from './icons.js';
-import {drawModels, switching, usable} from './models.js';
+import {drawModels, drawSynth, switching, usable} from './models.js';
 import {drawJobs, drawTracks} from './tracks.js';
-import {$, api, bytes, el, redraw, seconds, showError} from './util.js';
+import {$, SYNTH, api, bytes, el, redraw, seconds, showError} from './util.js';
 
-const PAGES = ['overview', 'library', 'models', 'claude', 'logs', 'guide'];
+const PAGES = ['overview', 'library', 'models', 'mcp', 'logs', 'guide'];
 const HISTORY = 5 * 60 * 1000;
 const SETTINGS = ['seconds', 'guidance', 'temperature'];
 const memory = [];
@@ -69,13 +69,14 @@ function draw() {
   if (!latest) return;
   const {jobs, tracks, models, status} = latest;
   drawModels(models, run);
+  drawSynth(status.synth);
   if (models.error) showError('Download failed: ' + models.error);
   if (models.mount.error) showError('Could not mount the model. ' + models.mount.error);
   drawMount(latest);
   drawJobs(jobs, run);
   drawTracks({tracks, models: models.models}, {run, reuse});
   drawTiles(latest);
-  drawClaude(status);
+  drawMcp(status);
   $('disk').textContent = `Models use ${bytes(status.model_disk)} of disk space.`;
   if (page === 'overview') drawCharts(latest);
   if (page === 'guide') drawGuide(models);
@@ -112,7 +113,7 @@ function studioState({jobs, models}) {
   const name = id => models.models.find(m => m.id === id)?.name;
   const running = jobs.find(j => j.status === 'running' && !j.external) || jobs.find(j => j.status === 'running');
   if (state === 'unmounting' || state === 'mounting') return {dot: 'busy', text: state === 'mounting' ? 'Mounting' : 'Unmounting', detail: name(model)};
-  if (running) return {dot: 'busy making', text: `Generating ${running.progress}%`, detail: running.external ? 'From Claude' : next && next !== model ? `Then switches to ${name(next)}` : name(model) || ''};
+  if (running) return {dot: 'busy making', text: `Generating ${running.progress}%`, detail: running.external ? 'From an MCP client' : next && next !== model ? `Then switches to ${name(next)}` : name(model) || ''};
   if (next && next !== model) return {dot: 'busy', text: model ? 'Unmounting' : 'Mounting', detail: name(model || next)};
   if (state === 'mounted') return {dot: 'on', text: 'Ready', detail: name(model)};
   return {dot: 'off', text: 'Not ready', detail: models.models.some(usable) ? 'Mount a model' : 'Download a model'};
@@ -158,15 +159,15 @@ function placeMenu() {
 
 function drawTiles({jobs, tracks, models, status}) {
   const studio = studioState({jobs, models});
-  const licensed = new Set(models.models.filter(m => m.license.commercial).map(m => m.id));
+  const licensed = new Set([...models.models, SYNTH].filter(m => m.license.commercial).map(m => m.id));
   const commercial = tracks.filter(t => licensed.has(t.model)).length;
   const tiles = [
     ['Studio', studio.text, studio.detail],
     ['Tracks', tracks.length, `${commercial} for commercial use`],
-    ['Speed', status.seconds_per_music_second ? seconds(status.seconds_per_music_second) : 'No clips yet', 'per second of music, last 20 clips'],
+    ...(status.synth ? [['FluidSynth', status.synth.ready ? 'Ready' : 'Not ready', status.synth.ready ? `${status.synth.instruments.length} instruments, ${status.synth.pieces} written pieces` : 'See the Models page']] : []),
     ['App memory', bytes(status.app_memory + status.client_memory), `${bytes(status.system_memory_free)} free of ${bytes(status.system_memory_total)}`],
-    ['App CPU', Math.round(status.app_cpu + status.client_cpu) + '%', status.client_processes ? 'of this Mac, with Claude' : 'of this Mac'],
-    ['MCP server', jobs.some(j => j.external && j.status === 'running') ? 'Making a clip' : status.mcp_enabled || status.client_processes ? 'Running' : 'Stopped', status.client_processes ? `${status.client_processes} started by Claude itself` : 'Controlled on the MCP page'],
+    ['App CPU', Math.round(status.app_cpu + status.client_cpu) + '%', status.client_processes ? 'of this computer, with MCP clients' : 'of this computer'],
+    ['MCP server', jobs.some(j => j.external && j.status === 'running') ? 'Making a clip' : status.mcp_enabled || status.client_processes ? 'Running' : 'Stopped', status.client_processes ? `${status.client_processes} started by MCP clients` : 'Controlled on the MCP page'],
   ];
   redraw($('tiles'), tiles, () => tiles.map(([name, value, detail]) => el('div', {},
     el('dt', {textContent: name}), el('dd', {}, el('strong', {textContent: value}), el('span', {className: 'hint', textContent: detail})))));
@@ -177,7 +178,7 @@ function drawCharts({tracks, models}) {
     lineChart($('memoryChart'), memory, HISTORY, {format: bytes, label: `App memory, now ${bytes(memory.at(-1).value)}`});
   } else blank($('memoryChart'), 'Collecting data');
   const names = Object.fromEntries(models.models.map(m => [m.id, m.name]));
-  const recent = tracks.slice(0, 20).reverse().map(t => {
+  const recent = tracks.filter(t => t.model !== SYNTH.id).slice(0, 20).reverse().map(t => {
     const value = t.took_seconds / t.seconds;
     return {value, lines: [`${value.toFixed(1)} s per second`, names[t.model] || t.model, t.prompt.slice(0, 40)]};
   });
@@ -186,14 +187,15 @@ function drawCharts({tracks, models}) {
   } else blank($('speedChart'), 'No clips yet');
 }
 
-function drawClaude(status) {
+function drawMcp(status) {
   $('mcpState').textContent = status.mcp_enabled ? 'running' : 'stopped';
   $('mcpDot').className = 'dot' + (status.mcp_enabled ? ' on' : '');
   redraw($('mcpToggle'), status.mcp_enabled, () => status.mcp_enabled ? [icon('stop'), 'Stop'] : [icon('play'), 'Start']);
   $('mcpToggle').onclick = () => run(() => api('mcp', 'PUT', {enabled: !status.mcp_enabled}));
-  $('mcpCommand').textContent = status.mcp_command;
+  $('mcpUrl').textContent = status.mcp_url;
+  $('mcpConfig').textContent = JSON.stringify(status.mcp_config, null, 2);
   $('clients').textContent = status.client_processes
-    ? `Claude has also started ${status.client_processes} server(s) of its own, using ${bytes(status.client_memory)}.` : '';
+    ? `MCP clients have also started ${status.client_processes} server(s) of their own, using ${bytes(status.client_memory)}.` : '';
 }
 
 async function drawLogs() {

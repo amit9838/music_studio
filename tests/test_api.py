@@ -1,5 +1,6 @@
 import io
 import re
+from types import SimpleNamespace
 
 import pytest
 import soundfile as sf
@@ -94,8 +95,8 @@ def test_models(client, ready):
     assert client.put("/api/models/active", json={"id": "nope"}).status_code == 409
 
 
-def test_status_counts_servers_started_by_claude(client, monkeypatch):
-    monkeypatch.setattr(system, "_claude_processes", lambda: [(100, 50.0), (200, 30.0)])
+def test_status_counts_servers_started_by_clients(client, monkeypatch):
+    monkeypatch.setattr(system, "_client_processes", lambda: [(100, 50.0), (200, 30.0)])
     monkeypatch.setattr(system.os, "cpu_count", lambda: 8)
     status = client.get("/api/status").json()
     assert (status["client_processes"], status["client_memory"]) == (2, 300)
@@ -131,3 +132,24 @@ def test_mcp_switch(client):
     assert client.post("/mcp", json={}).status_code == 503
     client.put("/api/mcp", json={"enabled": True})
     assert client.post("/mcp", json={}).status_code != 503
+
+
+@pytest.mark.parametrize(
+    ("command", "folder", "ours"),
+    [
+        (["python", str(system.ROOT / "main.py"), "mcp"], "/", True),
+        (["python", "main.py", "mcp"], system.ROOT, True),
+        (["python", "main.py", "mcp"], "/", False),
+        (["python", str(system.ROOT / "main.py"), "web"], system.ROOT, False),
+        (None, "/", False),
+    ],
+)
+def test_finds_servers_that_clients_started(command, folder, ours):
+    process = SimpleNamespace(info={"cmdline": command}, cwd=lambda: str(folder))
+    assert system._is_our_server(process) is ours
+
+
+def test_connection_details_suit_any_client(client):
+    status = client.get("/api/status").json()
+    assert status["mcp_url"].endswith("/mcp")
+    assert status["mcp_config"]["mcpServers"]["musicgen"]["args"][-1] == "mcp"

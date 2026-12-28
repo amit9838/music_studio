@@ -2,7 +2,7 @@
 # Restart them after making changes.
 
 [web]
-host = "127.0.0.1"   # this Mac only; the UI has no login, so keep it local
+host = "127.0.0.1"   # this computer only; the UI has no login, so keep it local
 port = 8000
 start_mcp = false    # true starts the MCP endpoint (/mcp) with the web app
 

@@ -1,6 +1,6 @@
-"""MCP server: generate short instrumental clips locally.
+"""MCP server: generate short instrumental clips and play written music locally.
 
-Claude can start it with "main.py mcp" (stdio), or the web app can serve
+An MCP client can start it with "main.py mcp" (stdio), or the web app can serve
 the same tools at /mcp.
 """
 
@@ -10,7 +10,7 @@ from typing import Any
 
 from mcp.server.fastmcp import FastMCP
 
-from . import library, progress
+from . import library, progress, synth
 from .jobs import queue
 from .logs import log, setup_logging, source
 from .model import catalog
@@ -103,6 +103,32 @@ def list_models() -> list[dict]:
         catalog.describe(m) | {"ready": not catalog.problem(m), "in_use": m == active}
         for m in catalog.MODELS
     ]
+
+
+@mcp.tool()
+async def compose_music(title: str, parts: list[synth.Part], tempo: float = 120) -> dict:
+    """Play music that you write note by note, with FluidSynth and sampled instruments.
+
+    Use this for exact melodies, chords and rhythms, or pieces longer than 30 seconds.
+    Use generate_music when a description of the sound is enough. Call list_instruments
+    first for the instrument and drum names.
+
+    Each part has one instrument and its notes from the start of the piece, separated by
+    spaces. A note is pitch:beats, such as C4:1 (C4 is middle C), F#3:0.5 or Bb5:2. Join
+    a chord with +, as in C4+E4+G4:4. r:2 is a rest of two beats. Add ! for an accent or '
+    for a short note. Bar lines (|) are optional and ignored. Drum parts use drum names
+    for pitches: kick:1 snare+hat:0.5.
+    All parts start together, so begin a later entry with a rest, and check that the parts
+    add up to the same number of beats. tempo is in beats per minute (20 to 300). A piece
+    can have 15 parts plus drums and last 10 minutes. Returns the WAV and MIDI file paths.
+    """
+    return await asyncio.to_thread(synth.compose, title, parts, tempo)
+
+
+@mcp.tool()
+def list_instruments() -> dict:
+    """List the instruments and drum names for compose_music, and whether it is ready."""
+    return synth.describe()
 
 
 @mcp.tool()

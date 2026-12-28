@@ -1,6 +1,6 @@
 // The library table, the latest tracks, jobs in progress and the player.
 import {icon, modelChip} from './icons.js';
-import {$, api, button, el, iconOnly, redraw, seconds, when} from './util.js';
+import {$, SYNTH, api, button, el, fileSize, iconOnly, redraw, seconds, when} from './util.js';
 
 const audio = $('audio');
 let playing = null;
@@ -55,7 +55,7 @@ function playButton(track, name) {
 }
 
 export function drawTracks({tracks, models}, {run, reuse}) {
-  const byId = Object.fromEntries(models.map(m => [m.id, m]));
+  const byId = Object.fromEntries([...models, SYNTH].map(m => [m.id, m]));
   const name = track => byId[track.model]?.name || track.model;
   if (playing && !tracks.some(t => t.id === playing)) closePlayer();
 
@@ -63,20 +63,24 @@ export function drawTracks({tracks, models}, {run, reuse}) {
   const shown = tracks.filter(t => t.prompt.toLowerCase().includes(words)
     && (!$('commercial').checked || byId[t.model]?.license.commercial));
   $('navTracks').textContent = tracks.length || '';
-  $('shown').textContent = shown.length === tracks.length ? '' : `${shown.length} of ${tracks.length} tracks`;
+  const count = `${tracks.length} ${tracks.length === 1 ? 'track' : 'tracks'}`;
+  const space = fileSize(shown.reduce((sum, t) => sum + t.bytes, 0));
+  $('shown').textContent = !tracks.length ? '' : shown.length === tracks.length ? `${count}, ${space} on disk` : `${shown.length} of ${count}, ${space} on disk`;
   $('empty').hidden = shown.length > 0;
   $('empty').textContent = tracks.length ? 'No tracks match.' : 'No tracks yet. Make one on the Overview page.';
 
   redraw($('tracks'), [shown, models.length], () => shown.map(t => el('tr', {},
     el('td', {}, playButton(t, name(t))),
-    el('td', {className: 'prompt'}, t.prompt, el('span', {className: 'hint', textContent: `Seed ${t.seed}`})),
+    el('td', {className: 'prompt'}, t.prompt, el('span', {className: 'hint', textContent: t.model === SYNTH.id ? 'Written note by note' : `Seed ${t.seed}`})),
     el('td', {}, el('div', {className: 'with-chip'}, modelChip(t.model), el('div', {}, el('span', {className: 'name', textContent: name(t)}), badge(byId[t.model])))),
     el('td', {className: 'num', textContent: seconds(t.seconds)}),
+    el('td', {className: 'num', textContent: fileSize(t.bytes)}, ...(t.midi_path ? [el('span', {className: 'hint', textContent: 'WAV + MIDI'})] : [])),
     el('td', {className: 'num', textContent: seconds(t.took_seconds)}),
     el('td', {textContent: when(t.created)}),
     el('td', {}, el('div', {className: 'actions'},
-      iconOnly(el('a', {className: 'button', href: audioUrl(t) + '?download=true'}), 'download', 'Download'),
-      iconOnly(button('', () => reuse(t)), 'reuse', 'Reuse prompt and settings'),
+      iconOnly(el('a', {className: 'button', href: audioUrl(t) + '?download=true'}), 'download', 'Download WAV'),
+      ...(t.midi_path ? [iconOnly(el('a', {className: 'button', href: `/api/tracks/${t.id}/midi`}), 'library', 'Download MIDI')] : []),
+      ...(t.model === SYNTH.id ? [] : [iconOnly(button('', () => reuse(t)), 'reuse', 'Reuse prompt and settings')]),
       iconOnly(button('', () => {
         if (confirm('Delete this track and its audio file?')) run(() => api('tracks/' + t.id, 'DELETE'));
       }, 'danger'), 'delete', 'Delete'))))));
@@ -97,7 +101,7 @@ export function drawJobs(jobs, run) {
     const failed = j.status === 'failed';
     const card = el('div', {className: 'job'}, el('span', {className: 'clip', textContent: j.prompt}),
       // Another process makes external jobs, so they can't be cancelled from here.
-      j.external ? el('span', {className: 'hint', textContent: 'From Claude'})
+      j.external ? el('span', {className: 'hint', textContent: 'From an MCP client'})
         : button(failed ? 'Dismiss' : 'Cancel', () => run(() => api('jobs/' + j.id, 'DELETE')), '', 'close'),
       el('span', {className: failed ? 'state bad' : 'state hint'}));
     if (!failed) card.append(el('progress', {max: 100, ariaLabel: 'Progress'}));

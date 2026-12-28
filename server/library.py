@@ -52,8 +52,19 @@ def _database() -> Iterator[sqlite3.Connection]:
         yield db
 
 
+def _size(file: Path) -> int:
+    try:
+        return file.stat().st_size
+    except FileNotFoundError:
+        return 0
+
+
 def _to_track(row: sqlite3.Row) -> Track:
-    return dict(row) | {"path": str(AUDIO_DIR / row["file"])}
+    path = AUDIO_DIR / row["file"]
+    midi = path.with_suffix(".mid")  # only written pieces have one
+    size = _size(path) + _size(midi)
+    track = dict(row) | {"path": str(path), "bytes": size}
+    return track | {"midi_path": str(midi)} if midi.is_file() else track
 
 
 def add_track(track: Track) -> None:
@@ -79,6 +90,7 @@ def delete_track(track_id: str) -> bool:
     if not track:
         return False
     Path(track["path"]).unlink(missing_ok=True)
+    Path(track["path"]).with_suffix(".mid").unlink(missing_ok=True)
     with _database() as db:
         db.execute("DELETE FROM tracks WHERE id = ?", (track_id,))
     log.info("%s deleted", track_id)

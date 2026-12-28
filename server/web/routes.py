@@ -22,7 +22,7 @@ class MusicRequest(BaseModel):
 
 @router.get("/jobs")
 def jobs() -> list[dict]:
-    """Unfinished and failed jobs, oldest first, then those of MCP servers Claude started."""
+    """Unfinished and failed jobs, oldest first, then those of servers MCP clients started."""
     own = [j for j in list(queue.jobs.values()) if j["status"] in (*UNFINISHED, "failed")]
     return own + progress.shared()
 
@@ -68,6 +68,16 @@ def audio(track_id: str, download: bool = False) -> FileResponse:
         filename=track["file"],
         content_disposition_type="attachment" if download else "inline",
     )
+
+
+@router.get("/tracks/{track_id}/midi")
+def midi(track_id: str) -> FileResponse:
+    """The notes of a written piece, as a download."""
+    track = library.get_track(track_id)
+    if not track or "midi_path" not in track:
+        raise HTTPException(404, "This track has no MIDI file")
+    path = Path(track["midi_path"])
+    return FileResponse(path, media_type="audio/midi", filename=path.name)
 
 
 @router.delete("/tracks/{track_id}", status_code=204)
