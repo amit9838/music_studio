@@ -1,0 +1,2 @@
+# Vendored files must stay byte for byte as published: tests check their SHA-256.
+server/web/static/vendor/* -text
