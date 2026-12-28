@@ -1,33 +1,107 @@
+<img src="server/web/static/logo.svg" alt="" width="72" height="72">
+
 # Music Studio
 
-Generates instrumental clips of up to 30 seconds on this Mac with open music models.
-Use it from a browser or from Claude. Both share one track library.
+Make instrumental music on your own computer, from a web page or any MCP client. The music is
+always made locally. After the downloads, the web page needs no account, API key or internet
+connection. An AI assistant that you connect may need its own.
 
-## Web UI
+![The Overview page of Music Studio](docs/overview.png)
 
+- **Describe it:** open music models turn a text prompt into a clip of up to 30 seconds.
+- **Write it:** your AI assistant writes the notes and FluidSynth plays them with sampled instruments,
+  for exact tunes and pieces of up to 10 minutes.
+- **Keep it:** the web page and MCP clients share one library, with playback, search and downloads.
+
+## Samples
+
+| Track | Made with | Length | Listen |
+|---|---|---|---|
+| Minimal tech house | Stable Audio 3 Small Music, from a text prompt | 30 s | [MP3](docs/samples/minimal-tech-house.mp3) |
+| Jingle Bells | FluidSynth, written note by note by an AI assistant | 34 s | [MP3](docs/samples/jingle-bells.mp3), [MIDI](docs/samples/jingle-bells.mid) |
+
+The tech house prompt was "Modern minimal tech house with a tight kick drum, crisp claps, warm
+analog bass and bright synth plucks, confident, clean recording, 120 BPM".
+
+## Minimum requirements
+
+| | Minimum |
+|---|---|
+| System | macOS 14 on Apple Silicon, or 64-bit Linux with glibc 2.28 (such as Debian 10 or Ubuntu 20.04) |
+| Memory | 8 GB |
+| Disk space | About 500 MB to 1.7 GB for each model |
+| Software | [uv](https://docs.astral.sh/uv/), which also installs Python 3.11 if needed |
+
+- **Tested on:** an Apple M1 Mac with 8 GB of memory. Linux should work but is untested.
+- **Windows:** not supported directly. WSL 2 may work, but is untested.
+- **Intel Macs:** not supported, because ONNX Runtime has no build for them.
+- **Models:** MusicGen runs on any supported system. Magenta RealTime 2 and Stable Audio 3
+  need Apple Silicon.
+- **Optional:** [FluidSynth](https://www.fluidsynth.org) for written music, and any
+  MCP client.
+
+## Quick start
+
+Clone or download this repository, open a terminal in its folder, then run:
+
+    uv sync                    # add --extra magenta for Magenta RealTime 2 and Stable Audio 3
+    .venv/bin/python main.py download
     .venv/bin/python main.py
 
-Open http://127.0.0.1:8000. The JSON API is documented at /docs.
+Open http://127.0.0.1:8000, describe some music and press Generate.
 
-## Claude
+The second line downloads the default model (about 600 MB). You can skip it and choose a model
+on the Models page instead. Interrupted downloads continue where they stopped.
 
-There are two ways to connect. You only need one.
+The page has no login, so keep it on this computer: do not change `host` in `config.toml` to
+an address that others can reach. The JSON API is documented at http://127.0.0.1:8000/docs.
 
-**Claude starts it.** `.mcp.json` registers the `musicgen` server for Claude Code in this folder.
-Restart Claude Code, approve the server, then ask for a clip. The web app does not need to run.
-To use it in every folder, not only this one, run this from here:
+## Connect an MCP client
 
-    claude mcp add --scope user musicgen -- "$PWD/.venv/bin/python" "$PWD/main.py" mcp
+Music Studio is a standard [MCP](https://modelcontextprotocol.io) server, so it works with any
+client that supports MCP tools, such as AI assistants and code editors. There are two ways to
+connect. You only need one.
 
-**The web app hosts it.** Press Start on the MCP page, then run the command shown there.
-Claude and the web UI then share one loaded model, which uses less memory.
-Set `start_mcp = true` in `config.toml` to start it with the app.
+**Your client starts it.** Add this to the client's MCP settings, with the full path to this
+folder. The web app does not need to run. The MCP page shows it with your paths filled in:
 
-Tools: `generate_music`, `check_music`, `list_music`, `list_models`, `prompt_guide`.
+    {
+      "mcpServers": {
+        "musicgen": {
+          "command": "/path/to/this/folder/.venv/bin/python",
+          "args": ["/path/to/this/folder/main.py", "mcp"]
+        }
+      }
+    }
 
-Claude uses the model you chose, unless you ask for another, such as "make a trap beat with
+Some clients use another name for `mcpServers`, so check your client's documentation. Clients
+that read a project's `.mcp.json`, such as Claude Code, find the server when opened in this folder.
+
+**The web app hosts it.** Press Start on the MCP page, then add `http://127.0.0.1:8000/mcp` to
+your client as a streamable HTTP server. All clients and the web page then share one loaded
+model, which uses less memory. Set `start_mcp = true` in `config.toml` to start it with the app.
+
+Tools: `generate_music`, `check_music`, `list_music`, `list_models`, `prompt_guide`,
+`compose_music`, `list_instruments`.
+
+Clients use the model you chose, unless you ask for another, such as "make a trap beat with
 Magenta". That applies to one clip (the `model` setting of `generate_music`) and does not
 change your choice. The model must already be downloaded.
+
+### Written music with FluidSynth
+
+`compose_music` plays music that is written note by note, with sampled instruments. Use it
+for exact melodies and rhythms, or for pieces longer than 30 seconds (up to 10 minutes).
+Each piece is saved in the library as a WAV file, with a MIDI file next to it. It needs
+FluidSynth and a 40 MB soundfont, but no music model. The Overview and Models pages show
+whether it is ready:
+
+    brew install fluid-synth          # macOS
+    sudo apt install fluidsynth       # Debian or Ubuntu
+    .venv/bin/python main.py download soundfont
+
+The sounds are MuseScore General (MIT licence). That covers the sounds, not the tune:
+a piece based on someone else's song still needs their permission.
 
 ### Run the MCP server from a terminal
 
@@ -44,9 +118,9 @@ Clips are still made one at a time across all servers and the web app. MCP over 
 
 ### Progress and logs
 
-The Overview page shows the live progress of clips made by any server on this Mac that
-uses this folder. Those marked "From Claude" run in another process, so they cannot be
-cancelled from the page. The memory and CPU figures include servers that Claude started.
+The Overview page shows the live progress of clips made by any server on this computer that
+uses this folder. Those marked "From an MCP client" run in another process, so they cannot be
+cancelled from the page. The memory and CPU figures include servers that clients started.
 
 The Logs page shows the latest 1,000 lines of `data/music.log`, which all servers share.
 Clear logs empties it and deletes the older `data/music.old.log`. `[web]` marks work from
@@ -58,7 +132,7 @@ next server to start moves the log to `data/music.old.log` and begins a new one.
 
 Use the Models page to download, mount, unmount or delete models. Only one model is
 mounted (in memory) at a time. The sidebar shows it and lets you switch. Your choice
-also applies to Claude. Making a clip mounts the model if needed, and it is unmounted
+also applies to MCP clients. Making a clip mounts the model if needed, and it is unmounted
 after 5 minutes without use (`idle_unload_seconds` in `config.toml`). To download from a terminal:
 
     .venv/bin/python main.py download magenta-small
@@ -80,54 +154,35 @@ This model has no prompt strength or variety setting.
 
 The licence covers clips made with that model, so check which model made a track.
 
-## Install from scratch
+## Settings and your data
 
-Needs [uv](https://docs.astral.sh/uv/).
+`config.toml` sets the port, folders and generation defaults. Restart the app after a change.
+Your tracks, their details and the logs are in `data/`, and model files are in `models/`.
+Git ignores both. The logs include your prompts, so check them before you share them.
 
-    uv sync                    # add --extra magenta for Magenta RealTime 2 and Stable Audio 3
-    .venv/bin/python main.py download
+## Contributing
 
-The last step downloads the default model (about 600 MB). You can also skip it and
-use the Models page. Interrupted downloads continue where they stopped.
+Bug reports and pull requests are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) explains the
+setup, the tests and how the code is organised.
+[AGENTS.md](AGENTS.md) has the engineering standards, for people and coding agents.
 
-## Development
+## Credits
 
-    uv run --all-extras pytest
-    uv run --all-extras ruff check
-    uv run --all-extras ruff format
+| Part | By | Licence |
+|---|---|---|
+| MusicGen Small | Meta, converted to ONNX by Xenova | CC BY-NC 4.0 |
+| Magenta RealTime 2 | Google | Weights CC BY 4.0, code Apache 2.0 |
+| Stable Audio 3 Small Music | Stability AI | Weights Stability AI Community License, code MIT |
+| FluidSynth | Peter Hanappe and others | LGPL 2.1 or later |
+| MuseScore General soundfont | S. Christian Collins, from FluidR3 by Frank Wen and FluidR3Mono by Michael Cowgill | MIT |
 
-Tests use a temporary folder and a fake model, so they need no downloads. Plain
-`uv sync` and `uv run` remove the Magenta libraries, so keep `--all-extras`.
+`server/model/stable_audio.py` is adapted from Stability AI's code and includes its licence.
+Models, FluidSynth and the soundfont are downloaded separately and are not in this repository.
 
-## Project layout
+The tech house sample is powered by Stability AI. "Jingle Bells" is by James Lord Pierpont
+(1857) and is in the public domain.
 
-    main.py                starts the web app, MCP server or a model download
-    pyproject.toml         packages and tool settings (exact versions in uv.lock)
-    config.toml            port, folders and generation defaults
-    prompt_guides/         text to give other AI models so they can write prompts, per kind of model
-    server/
-      config.py            reads config.toml
-      logs.py              shared log file
-      progress.py          shows clips made by Claude's own server on the dashboard
-      memory.py            memory use of a process
-      library.py           saved tracks (SQLite and WAV files)
-      jobs.py              generation queue
-      mcp_server.py        MCP tools
-      prompts.py           fills in the prompt guide
-      model/
-        engine.py          loads a model with the code that runs it
-        musicgen.py        runs MusicGen
-        magenta.py         runs Magenta RealTime 2
-        stable_audio.py    runs Stable Audio 3 Small Music
-        catalog.py         the models on offer, and which is in use
-        download.py        fetches and checks the model files
-      web/
-        app.py             builds the FastAPI app
-        models.py          model management API
-        routes.py          jobs and tracks API
-        system.py          dashboard API
-        mcp_endpoint.py    MCP over HTTP, with its on/off switch
-        static/            the web page (HTML, CSS and JavaScript)
-    tests/                 automated tests
+## Licence
 
-Not in git: `data/` (your tracks and logs) and `models/` (model files).
+The code is under the [MIT licence](LICENSE). The music models and the soundfont keep their own
+licences, listed above, and some do not allow commercial use.
