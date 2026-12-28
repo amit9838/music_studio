@@ -17,7 +17,7 @@ from ..bridge import APP
 from ..config import VERSION, WEB
 from ..logs import log, setup_logging
 from ..mcp_server import mcp
-from . import mcp_endpoint, models, routes, system
+from . import mcp_endpoint, models, page_mcp, routes, system
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 
@@ -33,7 +33,7 @@ class FreshStaticFiles(StaticFiles):
 
 @asynccontextmanager
 async def lifespan(_: FastAPI) -> AsyncIterator[None]:
-    async with mcp.session_manager.run():
+    async with mcp.session_manager.run(), page_mcp.page.session_manager.run():
         yield
 
 
@@ -41,7 +41,7 @@ def create_app() -> FastAPI:
     app = FastAPI(title="Music Studio", lifespan=lifespan)
     for module in (routes, models, system):
         app.include_router(module.router)
-    app.router.routes.extend(mcp_endpoint.routes)
+    app.router.routes.extend(mcp_endpoint.routes + page_mcp.routes)
     app.mount("/static", FreshStaticFiles(directory=STATIC_DIR), name="static")
     app.add_middleware(mcp_endpoint.McpSwitch)
     # Stops other websites from reaching this server through DNS tricks.
