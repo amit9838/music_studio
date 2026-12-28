@@ -1,4 +1,7 @@
 // Two small single-series charts with hover details.
+import {useEffect, useRef} from 'preact/hooks';
+import {html} from './html.js';
+
 const NS = 'http://www.w3.org/2000/svg';
 const PAD = {top: 8, right: 4, bottom: 20, left: 56};
 const HEIGHT = 150;
@@ -98,4 +101,20 @@ export function barChart(host, items, options) {
     const i = Math.floor((at - plot.left) / slot);
     return items[i] ? {x: plot.left + (i + 0.5) * slot, lines: items[i].lines} : null;
   });
+}
+
+/** A chart that draw(host) fills in, drawn again when its data or its width changes. */
+export function Chart({draw, data}) {
+  const host = useRef(null);
+  const latest = useRef(draw);
+  latest.current = draw;
+  // The observer can still call after the page has moved on, when there is nothing to draw in.
+  const redraw = () => { if (host.current) latest.current(host.current); };
+  useEffect(redraw, [data]);
+  useEffect(() => {
+    const observer = new ResizeObserver(redraw);
+    observer.observe(host.current);
+    return () => observer.disconnect();
+  }, []);
+  return html`<div class="chart" ref=${host}></div>`;
 }

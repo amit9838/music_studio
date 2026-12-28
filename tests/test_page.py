@@ -47,9 +47,9 @@ def test_other_sites_are_refused(client):
     for headers in ({"Origin": "https://evil.example"}, {"Origin": "http://localhost:3000"}):
         reply = client.post(page_mcp.PATH, json=message, headers=HEADERS | headers)
         assert reply.status_code == 403
-    plain = HEADERS | {"Content-Type": "text/plain"}
-    plain = client.post(page_mcp.PATH, content="{}", headers=plain)
-    assert plain.status_code == 400  # a form on another site cannot send JSON without asking
+    as_text = HEADERS | {"Content-Type": "text/plain"}
+    reply = client.post(page_mcp.PATH, content="{}", headers=as_text)
+    assert reply.status_code == 400  # a form on another site cannot send JSON without asking
     assert call(client, "clear_logs", headers={"Origin": "http://127.0.0.1:8000"}) == {"ok": True}
 
 

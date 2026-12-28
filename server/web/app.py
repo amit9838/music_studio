@@ -17,7 +17,7 @@ from ..bridge import APP
 from ..config import VERSION, WEB
 from ..logs import log, setup_logging
 from ..mcp_server import mcp
-from . import mcp_endpoint, models, page_mcp, routes, system
+from . import files, mcp_endpoint, models, page_mcp, routes, system
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 
@@ -39,7 +39,7 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
 
 def create_app() -> FastAPI:
     app = FastAPI(title="Music Studio", lifespan=lifespan)
-    for module in (routes, models, system):
+    for module in (files, routes, models, system):
         app.include_router(module.router)
     app.router.routes.extend(mcp_endpoint.routes + page_mcp.routes)
     app.mount("/static", FreshStaticFiles(directory=STATIC_DIR), name="static")

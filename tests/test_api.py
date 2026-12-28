@@ -8,6 +8,7 @@ import soundfile as sf
 from server.jobs import queue
 from server.model import catalog
 from server.web import system
+from server.web.app import STATIC_DIR
 
 
 def make(client, prompt="calm piano", **settings):
@@ -17,19 +18,21 @@ def make(client, prompt="calm piano", **settings):
 
 
 def test_page_and_assets(client):
-    assert "/static/app.js" in client.get("/").text
-    for name in (
-        "app.js",
-        "charts.js",
-        "models.js",
-        "tracks.js",
-        "util.js",
-        "icons.js",
-        "style.css",
-    ):
+    page = client.get("/").text
+    assert "/static/app.js" in page
+    assert '"preact": "/static/vendor/preact.js"' in page  # the import map
+    modules = [p.relative_to(STATIC_DIR).as_posix() for p in STATIC_DIR.rglob("*.js")]
+    assert {"app.js", "lib/mcp.js", "pages/models.js", "vendor/preact.js"} <= set(modules)
+    for name in [*modules, "style.css"]:
         response = client.get(f"/static/{name}")
-        assert response.status_code == 200
+        assert response.status_code == 200, name
         assert response.headers["cache-control"] == "no-cache"
+
+
+def test_every_module_import_exists():
+    for module in STATIC_DIR.rglob("*.js"):
+        for target in re.findall(r"from '(\.{1,2}/[^']+)'", module.read_text("utf-8")):
+            assert (module.parent / target).resolve().is_file(), f"{module.name} imports {target}"
 
 
 def test_rejects_other_hosts(client):
@@ -143,7 +146,9 @@ def test_config_has_the_version_and_defaults(client):
     assert (config["version"], config["default_seconds"]) == (version, 10)
 
 
-def test_every_page_in_the_menu_exists(client):
-    page = client.get("/").text
-    for name in set(re.findall(r'href="#([a-z]+)"', page)):
-        assert f'id="{name}-page"' in page, name
+def test_every_page_in_the_menu_exists():
+    pages = re.search(r"const PAGES = \[([^\]]+)\]", (STATIC_DIR / "app.js").read_text("utf-8"))[1]
+    sidebar = (STATIC_DIR / "pages" / "sidebar.js").read_text("utf-8")
+    links = re.search(r"const LINKS = (.+);", sidebar)[1]
+    for name in re.findall(r"\['([a-z]+)'", links):
+        assert f"'{name}'" in pages, name
