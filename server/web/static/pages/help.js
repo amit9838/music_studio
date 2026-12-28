@@ -1,6 +1,7 @@
 // The Help and About pages, which do not change while the page is open.
 import {html} from '../lib/html.js';
 import {Chip} from '../lib/icons.js';
+import {useStore} from '../lib/store.js';
 
 const REPO = 'https://github.com/amit9838/music_studio';
 const outside = href => ({href, target: '_blank', rel: 'noopener'});
@@ -35,7 +36,9 @@ const CREDITS = [
 
 const WAVE = 'M7 82v16M21 65v49M35 55v71M49 52v77M63 55v70M77 63v54M91 73v35M105 80v20M119 81v18M133 80v21M147 71v37M161 60v60M175 49v82M189 41v97M203 40v99M217 48v85M231 62v55M245 82v17M259 60v61M273 40v100M287 26v127M301 21v137M315 26v129M329 38v105M343 55v70M357 74v32M371 74v32M385 63v54M399 59v61M413 62v56M427 69v42M441 77v25M455 80v20M469 78v24M483 82v17M497 72v36M511 59v62M525 46v88M539 36v107M553 33v113M567 39v103M581 52v76M595 72v36M609 70v41M623 48v83M637 33v115';
 
-export const About = ({version}) => html`
+export function About() {
+  const {version} = useStore().status;
+  return html`
   <section class="page">
     <header class="hero">
       <svg class="hero-wave" viewBox="0 0 644 180" preserveAspectRatio="xMaxYMid slice" aria-hidden="true"><path d=${WAVE} /></svg>
@@ -62,3 +65,4 @@ export const About = ({version}) => html`
     <p class="hint">Powered by Stability AI. The models and instrument sounds keep their own licences.</p>
     <footer class="foot"><span>© 2026 Amit Chaudhary</span><span class="links"><a ...${outside(`${REPO}/blob/main/LICENSE`)}>MIT licence</a><a ...${outside(`${REPO}/blob/main/CONTRIBUTING.md`)}>Contribute</a></span></footer>
   </section>`;
+}

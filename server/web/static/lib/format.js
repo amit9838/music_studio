@@ -1,8 +1,5 @@
 // How the page writes sizes, lengths, dates and licences.
 
-/** Pieces that an MCP client wrote note by note. It is not a model, but its tracks are shown like one's. */
-export const SYNTH = {id: 'fluidsynth', name: 'FluidSynth', license: {commercial: true}};
-
 export const bytes = n => n >= 1e9 ? (n / 1e9).toFixed(1) + ' GB' : Math.round(n / 1e6) + ' MB';
 /** The size of a track, which is often only a few megabytes. */
 export const fileSize = n => n >= 1e8 ? bytes(n) : n >= 1e6 ? (n / 1e6).toFixed(1) + ' MB' : Math.ceil(n / 1e3) + ' KB';

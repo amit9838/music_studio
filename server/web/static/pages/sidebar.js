@@ -4,11 +4,13 @@ import {Dot} from '../lib/controls.js';
 import {bytes, switching, terms, usable} from '../lib/format.js';
 import {html} from '../lib/html.js';
 import {Icon, ModelChip} from '../lib/icons.js';
-import {describe} from '../lib/studio.js';
+import {useStore} from '../lib/store.js';
+import {act, describe} from '../lib/studio.js';
 
 const LINKS = [['overview', 'Overview'], ['library', 'Library'], ['models', 'Models'], ['mcp', 'MCP', 'plug'], ['help', 'Help']];
 
-export function Sidebar({status, offline, section, act}) {
+export function Sidebar({section}) {
+  const {status} = useStore();
   return html`
     <aside class="side">
       <a class="brand" href="#overview"><${Icon} name="wave" />Music Studio</a>
@@ -17,12 +19,13 @@ export function Sidebar({status, offline, section, act}) {
           <a href=${'#' + id} aria-current=${section === id ? 'page' : undefined}><${Icon} name=${icon} />${label}
             ${id === 'library' && html` <span class="count">${status?.tracks.length || ''}</span>`}</a>`)}
       </nav>
-      <${ModelMenu} status=${status} offline=${offline} act=${act} />
+      <${ModelMenu} />
       <${Theme} />
     </aside>`;
 }
 
-function ModelMenu({status, offline, act}) {
+function ModelMenu() {
+  const {status, offline} = useStore();
   const button = useRef(null), menu = useRef(null);
   useEffect(() => {
     const close = () => menu.current?.hidePopover();

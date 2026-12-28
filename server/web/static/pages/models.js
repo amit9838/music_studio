@@ -1,10 +1,12 @@
 // The Models page: download, use, stop and delete models, and read their details.
 import {useEffect, useRef, useState} from 'preact/hooks';
 import {Button, CopyButton, Dot, IconButton} from '../lib/controls.js';
-import {bytes, switching, SYNTH, usable} from '../lib/format.js';
+import {bytes, switching, usable} from '../lib/format.js';
 import {html} from '../lib/html.js';
 import {Icon, ModelChip} from '../lib/icons.js';
 import {call} from '../lib/mcp.js';
+import {SYNTH, useStore} from '../lib/store.js';
+import {act, report} from '../lib/studio.js';
 
 /** What the row says under the model's name, and the colour of its dot. */
 function state(model, {active, downloading, mount}) {
@@ -64,7 +66,7 @@ function Row({id, name, best, terms, size, status, current, actions, details, pr
 }
 
 /** The prompt guide of a model, fetched when its details first open. */
-function useGuide(id, report) {
+function useGuide(id) {
   const [text, setText] = useState('');
   const load = async () => {
     if (text) return;
@@ -85,9 +87,9 @@ function Guide({text}) {
     <pre tabindex="0" aria-label="Prompt guide" hidden=${!shown}>${text}</pre>`;
 }
 
-function ModelRow({model, models, act, report}) {
+function ModelRow({model, models}) {
   const {license} = model, {mount, downloading} = models;
-  const [guide, loadGuide] = useGuide(model.id, report);
+  const [guide, loadGuide] = useGuide(model.id);
   const mounted = mount.state === 'mounted' && mount.model === model.id;
   const id = {id: model.id};
   let main = null;
@@ -134,8 +136,8 @@ const Columns = () => html`
     ${['Model', 'Best for', 'Commercial use', 'Size', ''].map((text, i) => html`<div class=${i === 3 ? 'size' : ''}>${text}</div>`)}
   </div>`;
 
-export function Models({status, act, report}) {
-  const {models, synth, system} = status;
+export function Models() {
+  const {models, synth, system} = useStore().status;
   const groups = [['On this computer', models.models.filter(m => m.installed)], ['Available to download', models.models.filter(m => !m.installed)]];
   return html`
     <section class="page">
@@ -143,7 +145,7 @@ export function Models({status, act, report}) {
         <span class="hint">${bytes(system.model_disk)} used on disk</span></div>
       ${groups.filter(([, list]) => list.length).map(([title, list]) => html`
         <h2 class="list-title">${title}<span class="number">${list.length}</span></h2>
-        <div class="list"><${Columns} />${list.map(m => html`<${ModelRow} key=${m.id} model=${m} models=${models} act=${act} report=${report} />`)}</div>`)}
+        <div class="list"><${Columns} />${list.map(m => html`<${ModelRow} key=${m.id} model=${m} models=${models} />`)}</div>`)}
       <h2 class="list-title">Note-by-note music</h2>
       <div class="list"><${SynthRow} synth=${synth} /></div>
     </section>`;

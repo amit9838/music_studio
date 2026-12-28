@@ -1,9 +1,11 @@
-// The studio's state for the whole page: one studio_status call, repeated while the page is open.
-import {useCallback, useEffect, useRef, useState} from 'preact/hooks';
+// Keeps the store up to date with the studio, and the actions that change the studio.
 import {switching, usable} from './format.js';
 import {call} from './mcp.js';
+import {modelOf, read, update} from './store.js';
 
 export const HISTORY = 5 * 60 * 1000;  // how much of the memory chart to keep
+
+let timer = 0, turn = 0;
 
 /** How soon to ask again: quickly while something changes, slowly while nothing does. */
 function delay(status) {
@@ -12,52 +14,50 @@ function delay(status) {
   return 3000;
 }
 
-/**
- * Returns {status, offline, problem, memory, act}. status is null until the first answer.
- * act(tool, args) calls a tool, keeps its error message in problem, then refreshes.
- */
-export function useStudio() {
-  const [status, setStatus] = useState(null);
-  const [offline, setOffline] = useState(false);
-  const [problem, setProblem] = useState('');
-  const memory = useRef([]);
-  const timer = useRef(0);
-  const turn = useRef(0);
+/** Ask for studio_status now, then again and again while the page is open. */
+export async function refresh() {
+  clearTimeout(timer);
+  const mine = ++turn;
+  let wait = 3000;
+  try {
+    const status = await call('studio_status');
+    if (mine !== turn) return;  // a newer refresh has started
+    const now = Date.now();
+    update(state => ({
+      status,
+      offline: false,
+      memory: [...state.memory.filter(point => point.time >= now - HISTORY), {time: now, value: status.system.app_memory}],
+      draft: state.draft || newDraft(status.defaults),
+    }));
+    wait = delay(status);
+  } catch {
+    if (mine !== turn) return;
+    update({offline: true});
+  }
+  timer = setTimeout(refresh, wait);
+}
 
-  const refresh = useCallback(async () => {
-    clearTimeout(timer.current);
-    const mine = ++turn.current;
-    let wait = 3000;
-    try {
-      const next = await call('studio_status');
-      if (mine !== turn.current) return;  // a newer refresh has started
-      const now = Date.now();
-      memory.current = [...memory.current.filter(point => point.time >= now - HISTORY), {time: now, value: next.system.app_memory}];
-      setStatus(next);
-      setOffline(false);
-      wait = delay(next);
-    } catch {
-      if (mine !== turn.current) return;
-      setOffline(true);
-    }
-    timer.current = setTimeout(refresh, wait);
-  }, []);
+/** Call a tool, show its error if it fails, then refresh. Returns whether it worked. */
+export async function act(tool, args) {
+  let problem = '';
+  try { await call(tool, args); }
+  catch (error) { problem = error.message; }
+  update({problem});
+  await refresh();
+  return !problem;
+}
 
-  useEffect(() => {
-    refresh();
-    return () => clearTimeout(timer.current);
-  }, [refresh]);
+/** Show a problem that is not from an action, such as a prompt guide that would not load. */
+export const report = problem => update({problem});
 
-  const act = useCallback(async (tool, args) => {
-    let failed = '';
-    try { await call(tool, args); }
-    catch (error) { failed = error.message; }
-    setProblem(failed);
-    await refresh();
-    return !failed;
-  }, [refresh]);
+const newDraft = defaults => ({prompt: '', seed: '', seconds: defaults.default_seconds, guidance: defaults.guidance, temperature: defaults.temperature});
 
-  return {status, offline, problem, memory: memory.current, act};
+/** Fill the form from an earlier track, and use its model again when that is ready. */
+export function reuse(track) {
+  update({draft: {prompt: track.prompt, seed: String(track.seed), seconds: track.seconds, guidance: track.guidance, temperature: track.temperature}});
+  location.hash = '#overview';
+  const model = modelOf(track);
+  if (model && usable(model) && track.model !== read().status.models.active) act('choose_model', {id: track.model});
 }
 
 /** One short description of what the studio is doing, for the sidebar and the first tile. */

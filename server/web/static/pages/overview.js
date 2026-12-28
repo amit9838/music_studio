@@ -2,11 +2,12 @@
 import {useState} from 'preact/hooks';
 import {barChart, blank, Chart, lineChart} from '../lib/charts.js';
 import {Button, Dot} from '../lib/controls.js';
-import {bytes, seconds, SYNTH, usable} from '../lib/format.js';
+import {bytes, seconds, usable} from '../lib/format.js';
 import {html} from '../lib/html.js';
 import {Icon} from '../lib/icons.js';
 import {PlayButton} from '../lib/player.js';
-import {describe, HISTORY} from '../lib/studio.js';
+import {nameOf, SYNTH, update, useStore} from '../lib/store.js';
+import {act, describe, HISTORY} from '../lib/studio.js';
 
 /** Who is connected, such as "Name", "Name, 2 connections" or "Name and 1 more". */
 function clientNames(names) {
@@ -36,16 +37,14 @@ function Tiles({status}) {
     </dl>`;
 }
 
-/** The settings of a new clip, kept by the page so that the Library can fill them in. */
-export const emptyDraft = defaults => ({prompt: '', seed: '', seconds: defaults.default_seconds, guidance: defaults.guidance, temperature: defaults.temperature});
-
-function NewClip({status, draft, setDraft, act}) {
+function NewClip({status}) {
+  const {draft} = useStore();  // kept in the store, so that the Library can fill it in
   const [sending, setSending] = useState(false);
   const {models, defaults} = status;
   const ready = models.models.filter(usable);
   const active = models.models.find(m => m.id === models.active);
   const fixed = active?.adjustable === false;
-  const change = name => event => setDraft({...draft, [name]: event.currentTarget.value});
+  const change = name => event => update({draft: {...draft, [name]: event.currentTarget.value}});
   const submit = async event => {
     event.preventDefault();
     setSending(true);
@@ -82,7 +81,7 @@ function NewClip({status, draft, setDraft, act}) {
     </form>`;
 }
 
-function Jobs({jobs, act}) {
+function Jobs({jobs}) {
   if (!jobs.length) return html`<p class="blank">Nothing is being made right now.</p>`;
   return jobs.map(job => {
     const failed = job.status === 'failed';
@@ -97,12 +96,12 @@ function Jobs({jobs, act}) {
   });
 }
 
-function Latest({tracks, nameOf, player}) {
+function Latest({tracks}) {
   const latest = tracks.slice(0, 4);
   if (!latest.length) return html`<p class="blank">Your clips will appear here.</p>`;
   return latest.map(track => html`
     <div class="row" key=${track.id}>
-      <${PlayButton} player=${player} track=${track} name=${nameOf(track)} />
+      <${PlayButton} track=${track} />
       <div><span class="clip">${track.prompt}</span><span class="hint">${nameOf(track)}, ${seconds(track.seconds)}</span></div>
     </div>`);
 }
@@ -134,18 +133,19 @@ function Charts({status, memory}) {
     </div>`;
 }
 
-export function Overview({status, memory, draft, setDraft, act, nameOf, player}) {
+export function Overview() {
+  const {status, memory} = useStore();
   return html`
     <section class="page">
       <h1>Overview</h1>
       <${Tiles} status=${status} />
       <div class="columns">
-        <${NewClip} status=${status} draft=${draft} setDraft=${setDraft} act=${act} />
+        <${NewClip} status=${status} />
         <div class="stack">
-          <section class="panel"><h2>In progress</h2><div><${Jobs} jobs=${status.jobs} act=${act} /></div></section>
+          <section class="panel"><h2>In progress</h2><div><${Jobs} jobs=${status.jobs} /></div></section>
           <section class="panel">
             <div class="head"><h2>Latest tracks</h2><a href="#library">See all</a></div>
-            <div><${Latest} tracks=${status.tracks} nameOf=${nameOf} player=${player} /></div>
+            <div><${Latest} tracks=${status.tracks} /></div>
           </section>
           <${Charts} status=${status} memory=${memory} />
         </div>

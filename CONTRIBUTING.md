@@ -86,7 +86,7 @@ Model files, soundfonts, your own `data/`, or music that you do not have the rig
         files.py           the audio and MIDI files of tracks
         static/
           app.js           starts the page and chooses the page to show
-          lib/             the page's MCP client, state, player, charts and controls
+          lib/             the page's store, MCP client, player, charts and controls
           pages/           one Preact component per page, and the sidebar
           vendor/          Preact and htm, pinned (see its README.md)
     tests/                 automated tests

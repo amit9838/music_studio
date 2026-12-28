@@ -1,19 +1,21 @@
 // The Library page: every saved track, with search, playback, downloads and deletion.
 import {useState} from 'preact/hooks';
 import {Badge, IconButton} from '../lib/controls.js';
-import {fileSize, seconds, SYNTH, when} from '../lib/format.js';
+import {fileSize, seconds, when} from '../lib/format.js';
 import {html} from '../lib/html.js';
 import {ModelChip} from '../lib/icons.js';
 import {audioUrl, PlayButton} from '../lib/player.js';
+import {modelOf, nameOf, SYNTH, useStore} from '../lib/store.js';
+import {act, reuse} from '../lib/studio.js';
 
-function Row({track, model, name, player, act, reuse}) {
+function Row({track}) {
   const remove = () => { if (confirm('Delete this track and its audio file?')) act('delete_track', {id: track.id}); };
   const written = track.model === SYNTH.id;
   return html`
     <tr>
-      <td><${PlayButton} player=${player} track=${track} name=${name} /></td>
+      <td><${PlayButton} track=${track} /></td>
       <td class="prompt">${track.prompt}<span class="hint">${written ? 'Written note by note' : `Seed ${track.seed}`}</span></td>
-      <td><div class="with-chip"><${ModelChip} id=${track.model} /><div><span class="name">${name}</span><${Badge} model=${model} /></div></div></td>
+      <td><div class="with-chip"><${ModelChip} id=${track.model} /><div><span class="name">${nameOf(track)}</span><${Badge} model=${modelOf(track)} /></div></div></td>
       <td class="num">${seconds(track.seconds)}</td>
       <td class="num">${fileSize(track.bytes)}${track.midi_path && html`<span class="hint">WAV + MIDI</span>`}</td>
       <td class="num">${seconds(track.took_seconds)}</td>
@@ -27,7 +29,8 @@ function Row({track, model, name, player, act, reuse}) {
     </tr>`;
 }
 
-export function Library({status, modelOf, nameOf, player, act, reuse}) {
+export function Library() {
+  const {status} = useStore();
   const [words, setWords] = useState('');
   const [commercial, setCommercial] = useState(false);
   const {tracks} = status;
@@ -47,7 +50,7 @@ export function Library({status, modelOf, nameOf, player, act, reuse}) {
       <div class="panel flush">
         <table>
           <thead><tr><th><span class="sr">Play</span></th><th>Prompt</th><th>Model</th><th class="num">Length</th><th class="num">Size</th><th class="num">Made in</th><th>Created</th><th><span class="sr">Actions</span></th></tr></thead>
-          <tbody>${shown.map(t => html`<${Row} key=${t.id} track=${t} model=${modelOf(t)} name=${nameOf(t)} player=${player} act=${act} reuse=${reuse} />`)}</tbody>
+          <tbody>${shown.map(t => html`<${Row} key=${t.id} track=${t} />`)}</tbody>
         </table>
         <p class="blank" hidden=${shown.length > 0}>${tracks.length ? 'No tracks match.' : 'No tracks yet. Make one on the Overview page.'}</p>
       </div>

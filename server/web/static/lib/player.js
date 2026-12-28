@@ -1,52 +1,57 @@
 // The player bar at the bottom of the page, and the play buttons that control it.
-import {useEffect, useRef, useState} from 'preact/hooks';
+import {useEffect, useRef} from 'preact/hooks';
 import {IconButton} from './controls.js';
 import {seconds} from './format.js';
 import {html} from './html.js';
 import {ModelChip} from './icons.js';
+import {nameOf, update, useStore} from './store.js';
 
 export const audioUrl = track => `/tracks/${track.id}/audio`;
 
-/** Play, ignoring the refusal that comes when a newer pause or track interrupts it. */
-const start = node => node.play().catch(() => {});
+let audio = null;  // the player's <audio> element, once it is on the page
 
-/** Which track is loaded and whether it plays. toggle(track, modelName) plays or pauses it. */
-export function usePlayer() {
-  const audio = useRef(null);
-  const [now, setNow] = useState(null);  // {track, name}
-  const [paused, setPaused] = useState(true);
-  const toggle = (track, name) => {
-    if (now?.track.id !== track.id) return setNow({track, name});
-    if (audio.current.paused) start(audio.current); else audio.current.pause();
-  };
-  const close = () => setNow(null);
-  return {audio, now, paused, setPaused, toggle, close};
+/** Play, ignoring the refusal that comes when a newer pause or track interrupts it. */
+const start = () => audio.play().catch(() => {});
+
+/** Play or pause a track, loading it first if another one is in the player. */
+export function toggle(track, playing) {
+  if (playing?.track.id !== track.id) update({playing: {track, name: nameOf(track)}});
+  else if (audio.paused) start();
+  else audio.pause();
 }
 
-export function PlayButton({player, track, name}) {
-  const active = player.now?.track.id === track.id && !player.paused;
+export const closePlayer = () => update({playing: null});
+
+export function PlayButton({track}) {
+  const {playing, paused} = useStore();
+  const active = playing?.track.id === track.id && !paused;
   const action = active ? 'Pause' : 'Play';
   return html`<${IconButton} icon=${action.toLowerCase()} label=${action} aria-label=${`${action}: ${track.prompt}`}
-    class=${'play' + (active ? ' playing' : '')} onClick=${() => player.toggle(track, name)} />`;
+    class=${'play' + (active ? ' playing' : '')} onClick=${() => toggle(track, playing)} />`;
 }
 
-export function Player({player}) {
-  const {audio, now, setPaused, close} = player;
+export function Player() {
+  const {playing, status} = useStore();
+  const node = useRef(null);
+  useEffect(() => { audio = node.current; }, []);
   useEffect(() => {
-    const node = audio.current;
-    if (now) {
-      node.src = audioUrl(now.track);
-      start(node);
+    if (playing) {
+      audio.src = audioUrl(playing.track);
+      start();
     } else {
-      node.pause();
-      node.removeAttribute('src');
+      audio.pause();
+      audio.removeAttribute('src');
     }
-  }, [now?.track.id]);
+  }, [playing?.track.id]);
+  useEffect(() => {  // a deleted track stops playing
+    if (playing && status && !status.tracks.some(t => t.id === playing.track.id)) closePlayer();
+  }, [status]);
+  const paused = value => () => update({paused: value});
   return html`
-    <div class="player" hidden=${!now}>
-      ${now && html`<${ModelChip} id=${now.track.model} />`}
-      <div class="now"><strong>${now?.track.prompt}</strong><span class="hint">${now && `${now.name}, ${seconds(now.track.seconds)}`}</span></div>
-      <audio ref=${audio} controls onPlay=${() => setPaused(false)} onPause=${() => setPaused(true)} onEnded=${() => setPaused(true)}></audio>
-      <${IconButton} icon="close" label="Close player" onClick=${close} />
+    <div class="player" hidden=${!playing}>
+      ${playing && html`<${ModelChip} id=${playing.track.model} />`}
+      <div class="now"><strong>${playing?.track.prompt}</strong><span class="hint">${playing && `${playing.name}, ${seconds(playing.track.seconds)}`}</span></div>
+      <audio ref=${node} controls onPlay=${paused(false)} onPause=${paused(true)} onEnded=${paused(true)}></audio>
+      <${IconButton} icon="close" label="Close player" onClick=${closePlayer} />
     </div>`;
 }

@@ -3,6 +3,8 @@ import {useEffect, useRef, useState} from 'preact/hooks';
 import {Button, CopyButton, Dot} from '../lib/controls.js';
 import {html} from '../lib/html.js';
 import {call} from '../lib/mcp.js';
+import {useStore} from '../lib/store.js';
+import {act, report} from '../lib/studio.js';
 
 export function Tabs({label, tabs, page}) {
   return html`
@@ -11,8 +13,8 @@ export function Tabs({label, tabs, page}) {
     </div>`;
 }
 
-export function Connection({status, act}) {
-  const {mcp, jobs} = status;
+export function Connection() {
+  const {mcp, jobs} = useStore().status;
   const making = new Set(jobs.filter(j => j.status === 'running').map(j => j.client));
   const config = JSON.stringify(mcp.config, null, 2);
   return html`
@@ -50,7 +52,7 @@ export function Connection({status, act}) {
 
 const LOG_SECONDS = 2;
 
-export function Logs({act, report}) {
+export function Logs() {
   const [text, setText] = useState('');
   const box = useRef(null), following = useRef(true);
   useEffect(() => {
