@@ -16,7 +16,7 @@ from server.web import system
 def make(client, prompt="calm piano", **settings):
     response = client.post("/api/jobs", json={"prompt": prompt, "seconds": 1, **settings})
     assert response.status_code == 202, response.text
-    return dict(queue.wait(response.json()["id"], 10))
+    return queue.wait(response.json()["id"], 10).public()
 
 
 def test_page_and_assets(client):
@@ -85,7 +85,7 @@ def test_cancel_and_busy_model(client, ready):
     assert client.delete("/api/models/small-8bit").status_code == 409
     assert client.post("/api/models/unmount").status_code == 409
     assert client.delete(f"/api/jobs/{job['id']}").status_code == 204
-    assert queue.wait(job["id"], 5)["status"] == "cancelled"
+    assert queue.wait(job["id"], 5).status == "cancelled"
     assert client.get("/api/tracks").json() == []
 
 

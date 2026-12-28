@@ -61,11 +61,11 @@ mcp = LoggedMCP("musicgen")
 
 
 async def _wait(job_id: str) -> dict:
-    job = dict(await asyncio.to_thread(queue.wait, job_id, WAIT_SECONDS))
-    if job["status"] in ("queued", "running"):
-        log.info("%s still %s, %s%%", job_id, job["status"], job["progress"])
-        job["next"] = "Not finished yet. Call check_music with this id."
-    return job
+    job = await asyncio.to_thread(queue.wait, job_id, WAIT_SECONDS)
+    if not job.unfinished:
+        return job.public()
+    log.info("%s still %s, %s%%", job_id, job.status, job.progress)
+    return job.public() | {"next": "Not finished yet. Call check_music with this id."}
 
 
 @mcp.tool()
@@ -83,7 +83,7 @@ async def generate_music(
     leave it out to use the model the user chose. Returns the WAV file path, or an id for
     check_music if still running.
     """
-    return await _wait(queue.submit(prompt, seconds, seed, model=model)["id"])
+    return await _wait(queue.submit(prompt, seconds, seed, model=model).id)
 
 
 @mcp.tool()

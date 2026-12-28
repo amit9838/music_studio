@@ -96,7 +96,7 @@ export function drawTracks({tracks, models}, {run, reuse}) {
 
 export function drawJobs(jobs, run) {
   const host = $('jobs');
-  const shape = jobs.map(j => [j.id, j.status, j.cancel]);
+  const shape = jobs.map(j => [j.id, j.status, j.cancelling]);
   redraw(host, shape, () => jobs.length ? jobs.map(j => {
     const failed = j.status === 'failed';
     const card = el('div', {className: 'job'}, el('span', {className: 'clip', textContent: j.prompt}),
@@ -111,6 +111,6 @@ export function drawJobs(jobs, run) {
     const card = host.children[i], bar = card.querySelector('progress');
     if (bar) bar.value = j.progress;
     card.querySelector('.state').textContent = j.status === 'failed' ? 'Failed: ' + j.error
-      : j.cancel ? 'Cancelling' : j.status === 'queued' ? 'Waiting' : `Generating, ${j.progress}%`;
+      : j.cancelling ? 'Cancelling' : j.status === 'queued' ? 'Waiting' : `Generating, ${j.progress}%`;
   });
 }

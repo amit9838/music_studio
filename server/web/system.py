@@ -75,7 +75,7 @@ def status() -> dict:
     names = clients.names(pid for pid, *_ in servers)
     cores = os.cpu_count() or 1
     return {
-        "generating": any(j["status"] == "running" for j in list(queue.jobs.values())),
+        "generating": any(j.status == "running" for j in list(queue.jobs.values())),
         "model_disk": sum(f.stat().st_size for f in MODELS_DIR.rglob("*") if f.is_file()),
         "app_memory": process_memory(_process.pid),
         "system_memory_free": memory.available,

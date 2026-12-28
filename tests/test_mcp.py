@@ -68,7 +68,7 @@ def test_failed_tool_calls_are_logged(ready, written):
 
 
 def test_web_jobs_keep_their_own_label(ready, written):
-    queue.wait(queue.submit("calm piano", 1)["id"], 5)
+    queue.wait(queue.submit("calm piano", 1).id, 5)
     assert "[web] INFO" in written()
     assert "[mcp]" not in written()
 

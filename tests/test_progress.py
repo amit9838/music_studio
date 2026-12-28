@@ -16,7 +16,7 @@ def test_progress_is_shared_until_the_clip_is_done(client, ready, monkeypatch):
         seen.extend((j["status"], j["progress"], j["external"]) for j in progress.shared())
 
     monkeypatch.setattr(queue, "on_change", share)
-    queue.wait(queue.submit("calm piano", 1)["id"], 5)
+    queue.wait(queue.submit("calm piano", 1).id, 5)
     assert seen[0] == ("queued", 0, True)
     assert ("running", 60, True) in seen
     assert client.get("/api/jobs").json() == []

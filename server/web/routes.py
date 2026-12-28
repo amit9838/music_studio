@@ -7,7 +7,7 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
 from .. import library, progress
-from ..jobs import UNFINISHED, queue
+from ..jobs import queue
 
 router = APIRouter(prefix="/api")
 
@@ -23,14 +23,13 @@ class MusicRequest(BaseModel):
 @router.get("/jobs")
 def jobs() -> list[dict]:
     """Unfinished and failed jobs, oldest first, then those of servers MCP clients started."""
-    own = [j for j in list(queue.jobs.values()) if j["status"] in (*UNFINISHED, "failed")]
-    return own + progress.shared()
+    return [job.public() for job in queue.shown()] + progress.shared()
 
 
 @router.post("/jobs", status_code=202)
 def create_job(request: MusicRequest) -> dict:
     try:
-        return queue.submit(**request.model_dump())
+        return queue.submit(**request.model_dump()).public()
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
 
@@ -39,17 +38,16 @@ def create_job(request: MusicRequest) -> dict:
 def job(job_id: str) -> dict:
     if job_id not in queue.jobs:
         raise HTTPException(404, "Job not found")
-    return queue.jobs[job_id]
+    return queue.jobs[job_id].public()
 
 
 @router.delete("/jobs/{job_id}", status_code=204)
 def remove_job(job_id: str) -> None:
     """Cancel an unfinished job, or dismiss a failed one."""
-    found = queue.jobs.get(job_id)
-    if found and found["status"] == "failed":
-        del queue.jobs[job_id]
-    elif not queue.cancel(job_id):
-        raise HTTPException(404, "No unfinished job with that id")
+    try:
+        queue.remove(job_id)
+    except ValueError as exc:
+        raise HTTPException(404, str(exc)) from exc
 
 
 @router.get("/tracks")

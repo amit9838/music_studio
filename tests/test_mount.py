@@ -77,11 +77,11 @@ def test_last_choice_wins(client, gated):
 def test_switch_waits_for_the_clip(client, ready):
     install("small-4bit")
     job = queue.submit("slow song", 1)
-    wait_for(lambda: job["status"] == "running")
+    wait_for(lambda: job.status == "running")
     choose(client, "small-4bit")
     assert client.post("/api/models/unmount").status_code == 409
-    assert queue.wait(job["id"], 5)["status"] == "done"
-    assert job["model"] == "small-8bit"
+    assert queue.wait(job.id, 5).status == "done"
+    assert job.model == "small-8bit"
     wait_for(is_at("mounted", "small-4bit"))
 
 

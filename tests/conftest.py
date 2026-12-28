@@ -63,8 +63,8 @@ def clean(monkeypatch):
     monkeypatch.setattr(engine, "load", lambda model_id: FakeModel())
     yield
     for job in list(queue.jobs.values()):
-        queue.cancel(job["id"])
-        queue.wait(job["id"], 5)
+        queue.cancel(job.id)
+        queue.wait(job.id, 5)
     queue.jobs.clear()
     queue.unmount()
     wait_for(lambda: queue.mount_state()["state"] == "unmounted")

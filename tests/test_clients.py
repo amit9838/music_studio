@@ -49,7 +49,7 @@ def test_name_comes_from_the_connection(ready):
 
     asyncio.run(use())
     [job] = queue.jobs.values()
-    assert job["client"] == "Some Editor"
+    assert job.client == "Some Editor"
 
 
 def test_names_of_other_processes():
@@ -60,7 +60,7 @@ def test_names_of_other_processes():
 
 
 def test_web_jobs_have_no_client(ready):
-    assert queue.submit("calm piano", 1)["client"] is None
+    assert queue.submit("calm piano", 1).client is None
 
 
 def test_a_client_that_left_is_forgotten(monkeypatch):

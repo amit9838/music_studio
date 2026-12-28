@@ -9,13 +9,14 @@ import os
 import psutil
 
 from .config import DATA_DIR
+from .jobs import Job
 from .logs import log
 
 FOLDER = DATA_DIR / "progress"
 SHOWN = ("id", "status", "progress", "prompt", "seconds", "model", "created", "client")
 
 
-def share(jobs: list[dict]) -> None:
+def share(jobs: list[Job]) -> None:
     """Replace this process's file. A problem here must never stop a clip."""
     file = FOLDER / f"{os.getpid()}.json"
     try:
@@ -25,7 +26,7 @@ def share(jobs: list[dict]) -> None:
         FOLDER.mkdir(exist_ok=True)
         started = psutil.Process().create_time()
         draft = file.with_suffix(".tmp")
-        shown = [{key: job[key] for key in SHOWN} for job in jobs]
+        shown = [{key: getattr(job, key) for key in SHOWN} for job in jobs]
         draft.write_text(json.dumps({"started": started, "jobs": shown}))
         draft.replace(file)  # readers never see a half-written file
     except OSError as exc:
