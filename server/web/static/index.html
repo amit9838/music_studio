@@ -137,19 +137,19 @@
     <div class="list topics">
       <div><h3>Server</h3><div>
         <div class="head"><span class="with-dot"><span class="dot" id="mcpDot"></span><span id="mcpState" role="status"></span></span><button type="button" class="primary" id="mcpToggle">Start</button></div>
-        <p class="hint">Lets any MCP client, such as an AI assistant or a code editor, make music through this app and share its loaded model.</p>
+        <p class="hint">Lets any MCP client, such as an AI assistant or a code editor, make music through this app. Every client shares the model in memory.</p>
       </div></div>
-      <div><h3>Started by clients</h3><div id="clients"></div></div>
+      <div><h3>Clients</h3><div id="clients"></div></div>
       <div><h3>Address</h3><div>
-        <p>Start the server, then add this to your client as a streamable HTTP server.</p>
+        <p>Add this to your client as a streamable HTTP server.</p>
         <pre id="mcpUrl"></pre>
         <button type="button" data-copy="mcpUrl" data-icon="copy">Copy address</button>
       </div></div>
     </div>
-    <h2 class="list-title">Or let your client start it</h2>
+    <h2 class="list-title">Or let your client start this app</h2>
     <div class="list topics">
       <div><h3>Settings</h3><div>
-        <p>This works without the web app. Most clients accept this in their MCP settings file.</p>
+        <p>Most clients accept this in their MCP settings file. It starts this app in the background when it is not running, and connects to it.</p>
         <pre id="mcpConfig"></pre>
         <button type="button" data-copy="mcpConfig" data-icon="copy">Copy settings</button>
       </div></div>
@@ -157,7 +157,7 @@
   </section>
 
   <section id="logs-page" class="page" hidden>
-    <div class="head"><p class="hint">The latest 1,000 lines, from this app and from servers that MCP clients started.</p><div class="actions"><button type="button" data-copy="logText" data-icon="copy">Copy logs</button><button type="button" class="danger" id="clearLogs" data-icon="delete">Clear logs</button></div></div>
+    <div class="head"><p class="hint">The latest 1,000 lines, from this app and the MCP clients that it serves.</p><div class="actions"><button type="button" data-copy="logText" data-icon="copy">Copy logs</button><button type="button" class="danger" id="clearLogs" data-icon="delete">Clear logs</button></div></div>
     <pre id="logText" class="tall" tabindex="0" aria-label="Logs"></pre>
   </section>
 

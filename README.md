@@ -73,11 +73,13 @@ an address that others can reach. The JSON API is documented at http://127.0.0.1
 ## Connect an MCP client
 
 Music Studio is a standard [MCP](https://modelcontextprotocol.io) server, so it works with any
-client that supports MCP tools, such as AI assistants and code editors. There are two ways to
-connect. You only need one.
+client that supports MCP tools, such as AI assistants and code editors. The web app serves the
+tools, and every client shares its library, its queue and the one model in memory. There are two
+ways to connect. You only need one.
 
 **Your client starts it.** Add this to the client's MCP settings, with the full path to this
-folder. The web app does not need to run. The MCP page shows it with your paths filled in:
+folder. If the web app is not running, it starts in the background and keeps running after the
+client closes. The MCP page shows these settings with your paths filled in:
 
     {
       "mcpServers": {
@@ -92,9 +94,11 @@ Some clients use another name for `mcpServers`, so check your client's documenta
 that read a project's `.mcp.json`, such as Claude Code, find the server when opened in this folder.
 That file is for macOS and Linux. On Windows, copy the settings from the MCP page instead.
 
-**The web app hosts it.** Press Start on the MCP page, then add `http://127.0.0.1:8000/mcp` to
-your client as a streamable HTTP server. All clients and the web page then share one loaded
-model, which uses less memory. Set `start_mcp = true` in `config.toml` to start it with the app.
+**Your client connects to the web app.** Start the web app, then add `http://127.0.0.1:8000/mcp`
+to your client as a streamable HTTP server.
+
+The Stop button on the MCP page refuses all MCP clients until you press Start again, and
+`start_mcp = false` in `config.toml` starts the app that way.
 
 Tools: `generate_music`, `check_music`, `list_music`, `list_models`, `prompt_guide`,
 `compose_music`, `list_instruments`.
@@ -123,29 +127,27 @@ a piece based on someone else's song still needs their permission.
 
     .venv/bin/python main.py mcp
 
-It prints nothing and waits, because it talks to an MCP client over stdin and stdout.
-Press Ctrl+C to stop it. To call the tools by hand, use the MCP Inspector (needs Node):
+It starts the web app if needed, then prints nothing and waits, because it passes messages
+between an MCP client on stdin and stdout and the web app at `/mcp`. Press Ctrl+C to stop it; the
+web app keeps running. To call the tools by hand, use the MCP Inspector (needs Node):
 
     npx @modelcontextprotocol/inspector .venv/bin/python main.py mcp
 
-Each server started this way loads its own copy of the model when it makes a clip.
-Clips are still made one at a time across all servers and the web app. MCP over HTTP
-(`/mcp`) is only available from the web app.
+If the web app is from another version of this folder, it refuses and asks you to restart the
+web app. If another program uses the port, choose another `port` in `config.toml`.
 
 ### Progress and logs
 
-The Overview page shows the live progress of clips made by any server on this computer that
-uses this folder. Those marked "From" and a client's name run in another process, so they cannot be
-cancelled from the page. The memory and CPU figures include servers that clients started.
+The Overview page shows the live progress of every clip, from the page or from a client. Clips
+from a client are marked "From" and its name, and you can cancel any of them.
 
-The MCP page lists the servers that clients started, and can stop them. Some clients start a new
-one straight away.
+The MCP page lists the clients that used the app in the last 5 minutes.
 
-The Logs tab of the MCP page shows the latest 1,000 lines of `data/music.log`, which all servers share.
+The Logs tab of the MCP page shows the latest 1,000 lines of `data/music.log`.
 Clear logs empties it and deletes the older `data/music.old.log`. `[web]` marks work from
-the web UI and `[mcp]` marks work from an MCP client. Each tool call is logged with its
-settings, including the prompt, and with its duration or error. After about 1 MB, the
-next server to start moves the log to `data/music.old.log` and begins a new one.
+the web UI, `[mcp]` marks work from an MCP client and `[bridge]` marks `main.py mcp`. Each tool
+call is logged with its settings, including the prompt, and with its duration or error. After
+about 1 MB, the next process to start moves the log to `data/music.old.log` and begins a new one.
 
 ## Models
 

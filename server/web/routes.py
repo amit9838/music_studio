@@ -6,7 +6,7 @@ from fastapi import APIRouter, HTTPException
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
-from .. import library, progress
+from .. import library
 from ..jobs import queue
 
 router = APIRouter(prefix="/api")
@@ -22,8 +22,8 @@ class MusicRequest(BaseModel):
 
 @router.get("/jobs")
 def jobs() -> list[dict]:
-    """Unfinished and failed jobs, oldest first, then those of servers MCP clients started."""
-    return [job.public() for job in queue.shown()] + progress.shared()
+    """Unfinished and failed jobs, oldest first."""
+    return [job.public() for job in queue.shown()]
 
 
 @router.post("/jobs", status_code=202)

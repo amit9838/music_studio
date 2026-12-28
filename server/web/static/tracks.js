@@ -100,9 +100,7 @@ export function drawJobs(jobs, run) {
   redraw(host, shape, () => jobs.length ? jobs.map(j => {
     const failed = j.status === 'failed';
     const card = el('div', {className: 'job'}, el('span', {className: 'clip', textContent: j.prompt}),
-      // Another process makes external jobs, so they can't be cancelled from here.
-      j.external ? el('span', {className: 'hint', textContent: `From ${j.client || 'MCP'}`})
-        : button(failed ? 'Dismiss' : 'Cancel', () => run(() => api('jobs/' + j.id, 'DELETE')), '', 'close'),
+      button(failed ? 'Dismiss' : 'Cancel', () => run(() => api('jobs/' + j.id, 'DELETE')), '', 'close'),
       el('span', {className: failed ? 'state bad' : 'state hint'}));
     if (!failed) card.append(el('progress', {max: 100, ariaLabel: 'Progress'}));
     return card;

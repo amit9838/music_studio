@@ -48,8 +48,10 @@ On Linux and Windows, leave out `--all-extras`. On Apple Silicon keep it, or uv 
 
 - **Two entry points, one core.** `server/mcp_server.py` and `server/web/` stay thin. Shared
   behaviour belongs in the modules they both use.
-- **Several processes run at once.** Each MCP client can start its own server beside the web
-  app. Shared files need the existing locks, or a write to a draft followed by a rename.
+- **One studio process.** The web app holds the queue and the one model in memory. MCP clients
+  reach it at `/mcp`, directly or through `main.py mcp` (`server/bridge.py`), which must stay
+  free of model code. `main.py download` can still run beside it, so shared files need the
+  existing lock, or a write to a draft followed by a rename.
 - **Never print to stdout in MCP code.** Stdio carries the protocol. Use `log`.
 - **Do not block the event loop.** Run slow work in the queue or with `asyncio.to_thread`, and
   reply before clients time out (`WAIT_SECONDS`).

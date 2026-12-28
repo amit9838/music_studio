@@ -3,7 +3,7 @@ import {barChart, blank, lineChart} from './charts.js';
 import {icon, modelChip} from './icons.js';
 import {drawModels, drawSynth, switching, usable} from './models.js';
 import {drawJobs, drawTracks} from './tracks.js';
-import {$, SYNTH, api, button, bytes, copy, el, redraw, seconds, showError, terms, when} from './util.js';
+import {$, SYNTH, api, bytes, copy, el, redraw, seconds, showError, terms} from './util.js';
 
 const PAGES = ['overview', 'library', 'models', 'mcp', 'logs', 'help', 'about'];
 const TABS = {mcp: ['mcp', 'logs'], help: ['help', 'about']};  // menu items that hold several pages
@@ -50,7 +50,7 @@ async function update() {
     showMounting = false;
     latest = {jobs, tracks, models, status};
     const now = Date.now();
-    memory.push({time: now, value: status.app_memory + status.client_memory});
+    memory.push({time: now, value: status.app_memory});
     while (memory[0].time < now - HISTORY) memory.shift();
     draw();
     if (page === 'logs') await drawLogs();
@@ -86,9 +86,9 @@ function draw() {
 function studioState({jobs, models}) {
   const {state, model, next} = models.mount;
   const name = id => models.models.find(m => m.id === id)?.name;
-  const running = jobs.find(j => j.status === 'running' && !j.external) || jobs.find(j => j.status === 'running');
+  const running = jobs.find(j => j.status === 'running');
   if (state === 'unmounting' || state === 'mounting') return {dot: 'busy', text: state === 'mounting' ? 'Starting' : 'Stopping', detail: name(model)};
-  if (running) return {dot: 'busy making', text: `Generating ${running.progress}%`, detail: running.external || running.client ? `From ${running.client || 'MCP'}` : next && next !== model ? `Then switches to ${name(next)}` : name(model) || ''};
+  if (running) return {dot: 'busy making', text: `Generating ${running.progress}%`, detail: running.client ? `From ${running.client}` : next && next !== model ? `Then switches to ${name(next)}` : name(model) || ''};
   if (next && next !== model) return {dot: 'busy', text: model ? 'Stopping' : 'Starting', detail: name(model || next)};
   if (state === 'mounted') return {dot: 'on', text: 'Ready', detail: name(model)};
   return {dot: 'off', text: 'Not ready', detail: models.models.some(usable) ? 'Choose a model' : 'Download a model'};
@@ -98,15 +98,15 @@ function drawMount({jobs, models}) {
   const {dot, text} = studioState({jobs, models});
   const {state, model, next} = models.mount;
   const ready = models.models.filter(usable), current = next || model;
-  const running = jobs.find(j => j.status === 'running' && !j.external) || jobs.find(j => j.status === 'running');
+  const running = jobs.find(j => j.status === 'running');
   $('dot').className = 'dot ' + dot;
   if ($('sideState').textContent !== text) $('sideState').textContent = text;
-  const shown = running?.external && dot === 'busy making' ? running.model : text === 'Stopping' || running ? model || next : current;  // what the status is about
+  const shown = text === 'Stopping' || running ? model || next : current;  // what the status is about
   $('mountName').textContent = models.models.find(m => m.id === shown)?.name || (ready.length ? 'Choose a model' : 'Download a model');
   $('mountBar').hidden = !running || switching(models.mount) && state !== 'mounted';
   $('mountBar').style.width = (running?.progress || 0) + '%';
   $('mountEject').hidden = state !== 'mounted';
-  $('mountEject').disabled = jobs.some(j => j.status === 'running' && !j.external);
+  $('mountEject').disabled = jobs.some(j => j.status === 'running');
   redraw($('mountList'), [ready.map(m => m.id), current, switching(models.mount)], () => ready.length ? ready.map(m => {
     const chosen = m.id === current;
     const node = el('button', {type: 'button', className: 'option', disabled: switching(models.mount), onclick: () => {
@@ -143,14 +143,14 @@ function drawTiles({jobs, tracks, models, status}) {
   const studio = studioState({jobs, models});
   const licensed = new Set([...models.models, SYNTH].filter(m => m.license.commercial).map(m => m.id));
   const commercial = tracks.filter(t => licensed.has(t.model)).length;
-  const making = jobs.some(j => (j.external || j.client) && j.status === 'running');
-  const live = status.mcp_enabled || status.client_processes > 0;
+  const making = jobs.some(j => j.client && j.status === 'running');
+  const live = status.mcp_enabled;
   const tiles = [
     ['Studio', studio.text.replace('Generating ', ''), (studio.text.startsWith('Generating') ? 'Generating. ' : '') + (studio.detail || ''), studio.dot],
     ['Tracks', tracks.length, `${commercial} for commercial use`],
     ...(status.synth ? [['FluidSynth', status.synth.ready ? 'Ready' : 'Not ready', status.synth.ready ? `${status.synth.instruments.length} instruments, ${status.synth.pieces} written pieces` : 'See the Models page', status.synth.ready ? 'on' : 'off']] : []),
-    ['App memory', bytes(status.app_memory + status.client_memory), `${bytes(status.system_memory_free)} free of ${bytes(status.system_memory_total)}`],
-    ['App CPU', Math.round(status.app_cpu + status.client_cpu) + '%', status.client_processes ? 'of this computer, with MCP clients' : 'of this computer'],
+    ['App memory', bytes(status.app_memory), `${bytes(status.system_memory_free)} free of ${bytes(status.system_memory_total)}`],
+    ['App CPU', Math.round(status.app_cpu) + '%', 'of this computer'],
     ['MCP server', making ? 'Working' : live ? 'Running' : 'Stopped', status.clients?.length ? clientNames(status.clients) : 'Controlled on the MCP page', making ? 'busy making' : live ? 'on' : 'idle'],
   ];
   redraw($('tiles'), tiles, () => tiles.map(([name, value, detail, dot]) => el('div', {},
@@ -179,16 +179,11 @@ function drawMcp({jobs, status}) {
   $('mcpToggle').onclick = () => run(() => api('mcp', 'PUT', {enabled: !status.mcp_enabled}));
   $('mcpUrl').textContent = status.mcp_url;
   $('mcpConfig').textContent = JSON.stringify(status.mcp_config, null, 2);
-  const working = new Set(jobs.filter(j => j.external).map(j => j.pid));
-  redraw($('clients'), [status.servers, [...working]], () => status.servers?.length ? [
-    el('p', {className: 'hint', textContent: 'Each session of a client starts its own server, and normally stops it when it closes.'}),
-    ...status.servers.map(server => el('div', {className: 'server'},
-      el('div', {}, el('strong', {className: 'with-dot'}, el('span', {className: 'dot ' + (working.has(server.pid) ? 'busy making' : 'on')}), server.name), el('span', {className: 'hint', textContent: `Started ${when(server.started)}, ${bytes(server.memory)}${working.has(server.pid) ? ', making a clip' : ''}`})),
-      button('Stop', () => {
-        const warning = working.has(server.pid) ? ' It is making a clip, which will be lost.' : '';
-        if (confirm(`Stop the server that ${server.name} started?${warning} That client cannot make music until it reconnects.`)) run(() => api('mcp/servers/' + server.pid, 'DELETE'));
-      }, '', 'stop')))]
-    : [el('p', {textContent: 'None right now.'})]);
+  const making = new Set(jobs.filter(j => j.status === 'running').map(j => j.client));
+  redraw($('clients'), [status.clients, [...making]], () => status.clients.length
+    ? status.clients.map(name => el('div', {className: 'server'},
+      el('strong', {className: 'with-dot'}, el('span', {className: 'dot ' + (making.has(name) ? 'busy making' : 'on')}), name)))
+    : [el('p', {textContent: 'None in the last 5 minutes.'})]);
 }
 
 async function drawLogs() {

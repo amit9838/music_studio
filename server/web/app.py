@@ -13,7 +13,8 @@ from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from ..config import WEB
+from ..bridge import APP
+from ..config import VERSION, WEB
 from ..logs import log, setup_logging
 from ..mcp_server import mcp
 from . import mcp_endpoint, models, routes, system
@@ -45,6 +46,11 @@ def create_app() -> FastAPI:
     app.add_middleware(mcp_endpoint.McpSwitch)
     # Stops other websites from reaching this server through DNS tricks.
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1", WEB.host])
+
+    @app.get("/health", include_in_schema=False)
+    def health() -> dict:
+        """Tells "main.py mcp" that this is the studio, and which version."""
+        return {"app": APP, "version": VERSION}
 
     @app.get("/", include_in_schema=False)
     def index() -> FileResponse:

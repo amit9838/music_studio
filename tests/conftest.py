@@ -74,7 +74,7 @@ def clean(monkeypatch):
         if file.is_file():
             file.unlink()
     (DATA_DIR / "active_model").unlink(missing_ok=True)
-    McpSwitch.enabled = False
+    McpSwitch.enabled = True
 
 
 @pytest.fixture

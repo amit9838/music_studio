@@ -1,7 +1,7 @@
-"""MCP server: generate short instrumental clips and play written music locally.
+"""MCP tools: generate short instrumental clips and play written music locally.
 
-An MCP client can start it with "main.py mcp" (stdio), or the web app can serve
-the same tools at /mcp.
+The web app serves them at /mcp. Clients that talk over stdio reach them through
+"main.py mcp", which forwards to that address (see bridge.py).
 """
 
 import asyncio
@@ -10,9 +10,9 @@ from typing import Any
 
 from mcp.server.fastmcp import FastMCP
 
-from . import clients, library, progress, synth
+from . import clients, library, synth
 from .jobs import queue
-from .logs import log, setup_logging, source
+from .logs import log, source
 from .model import catalog
 from .prompts import prompt_guide as guide_text
 
@@ -22,14 +22,12 @@ WAIT_SECONDS = 45  # reply before typical MCP client timeouts
 class LoggedMCP(FastMCP):
     """Writes every tool call and its outcome to the shared log, and notes who is connected."""
 
-    stdio = False  # whether a client started this process for itself
-
     def _client(self) -> str:
         try:
             name = clients.name_of(self.get_context().session)
         except ValueError:  # called without a client, as the tests do
             return clients.FALLBACK
-        (clients.share if self.stdio else clients.seen)(name)
+        clients.seen(name)
         return name
 
     async def list_tools(self) -> list[Any]:
@@ -151,11 +149,3 @@ def list_instruments() -> dict:
 def list_music() -> list[dict]:
     """List saved tracks, newest first, including ones made in the web UI."""
     return library.list_tracks()
-
-
-def run() -> None:
-    setup_logging("mcp")
-    queue.on_change = progress.share
-    mcp.stdio = True
-    log.info("MCP server started by a client (stdio)")
-    mcp.run()

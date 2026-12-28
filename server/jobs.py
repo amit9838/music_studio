@@ -1,12 +1,10 @@
-"""The generation queue shared by the web UI and MCP server."""
+"""The generation queue of the studio, shared by the web page and every MCP client."""
 
 import random
 import re
 import threading
 import time
 import uuid
-from collections.abc import Callable, Iterator
-from contextlib import contextmanager
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from queue import Empty, Queue
@@ -16,8 +14,7 @@ import numpy as np
 import soundfile as sf
 
 from . import clients, library
-from .config import AUDIO_DIR, DATA_DIR, GEN, PYTHON, ROOT
-from .lock import FileLock
+from .config import AUDIO_DIR, GEN, PYTHON, ROOT
 from .logs import log, source
 from .model import catalog, engine
 
@@ -80,9 +77,6 @@ class JobQueue:
         # A job to run, the id of a model to mount, or None to unmount.
         self._pending: Queue[Job | str | None] = Queue()
         self._start_lock = threading.Lock()
-        # Called with the unfinished jobs whenever one of them changes.
-        self.on_change: Callable[[list[Job]], None] | None = None
-        self._change_lock = threading.Lock()
         self._thread: threading.Thread | None = None
 
     def submit(
@@ -131,15 +125,9 @@ class JobQueue:
         )
         self.jobs[job.id] = job
         self._events[job.id] = threading.Event()
-        self._changed()
         self._enqueue(job)
         log.info("%s queued: %gs, %s, seed %s, %r", job.id, seconds, model_id, seed, prompt)
         return job
-
-    def _changed(self) -> None:
-        if self.on_change:
-            with self._change_lock:
-                self.on_change([j for j in list(self.jobs.values()) if j.unfinished])
 
     def _enqueue(self, item: Job | str | None) -> None:
         self._pending.put(item)
@@ -227,12 +215,11 @@ class JobQueue:
     def _run(self, job: Job) -> None:
         token = source.set(job.source)
         try:
-            with self._turn(job):
-                job.status = "running"
-                self._changed()
-                self._load_model(job.model)
-                log.info("%s generating", job.id)
-                self._generate(job)
+            self._check(job)
+            job.status = "running"
+            self._load_model(job.model)
+            log.info("%s generating", job.id)
+            self._generate(job)
             job.status = "done"
             log.info("%s done in %ss: %s", job.id, job.took_seconds, job.file)
         except Cancelled:
@@ -242,20 +229,8 @@ class JobQueue:
             job.status, job.error = "failed", f"{type(exc).__name__}: {exc}"
             log.exception("%s failed", job.id)
         finally:
-            self._changed()
             source.reset(token)
             self._events[job.id].set()
-
-    @contextmanager
-    def _turn(self, job: Job) -> Iterator[None]:
-        """Wait until no other process is generating: the web UI and MCP server take turns."""
-        with FileLock(DATA_DIR / ".generate.lock") as lock:
-            while True:
-                self._check(job)
-                if lock.acquire():
-                    break
-                time.sleep(0.5)
-            yield
 
     def _load_model(self, model_id: str) -> None:
         if self.loaded == model_id:
@@ -289,10 +264,7 @@ class JobQueue:
     def _generate(self, job: Job) -> None:
         def progress(fraction: float) -> None:
             self._check(job)
-            percent = round(fraction * 100)
-            if percent != job.progress:
-                job.progress = percent
-                self._changed()
+            job.progress = round(fraction * 100)
 
         started = time.monotonic()
         audio = self._model.generate(

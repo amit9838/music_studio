@@ -1,5 +1,4 @@
 import asyncio
-import os
 from types import SimpleNamespace
 
 import pytest
@@ -13,10 +12,6 @@ from server.jobs import queue
 @pytest.fixture(autouse=True)
 def forget(monkeypatch):
     monkeypatch.setattr(clients, "_seen", {})
-    monkeypatch.setattr(clients, "_shared", None)
-    yield
-    for file in clients.FOLDER.glob("*.json"):
-        file.unlink()
 
 
 def session(**info):
@@ -52,13 +47,6 @@ def test_name_comes_from_the_connection(ready):
     assert job.client == "Some Editor"
 
 
-def test_names_of_other_processes():
-    clients.share("Some Editor")
-    (clients.FOLDER / "999999999.json").write_text("{}")  # a process that has ended
-    assert clients.names([os.getpid(), 999999998]) == ["Some Editor", "MCP"]
-    assert not (clients.FOLDER / "999999999.json").exists()
-
-
 def test_web_jobs_have_no_client(ready):
     assert queue.submit("calm piano", 1).client is None
 
@@ -67,15 +55,3 @@ def test_a_client_that_left_is_forgotten(monkeypatch):
     clients.seen("Some Editor")
     monkeypatch.setattr(clients, "RECENT_SECONDS", 0)
     assert clients.recent() == []
-
-
-@pytest.mark.parametrize(
-    ("program", "shown"),
-    [("some-editor", "Some Editor"), ("Editor.exe", "Editor"), ("zsh", "MCP"), ("node", "MCP")],
-)
-def test_unnamed_client_is_called_after_its_program(monkeypatch, program, shown):
-    parent = SimpleNamespace(name=lambda: program)
-    monkeypatch.setattr(
-        clients.psutil, "Process", lambda pid: SimpleNamespace(parent=lambda: parent)
-    )
-    assert clients._starter(1) == shown

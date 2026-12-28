@@ -55,19 +55,20 @@ Model files, soundfonts, your own `data/`, or music that you do not have the rig
 
 ## Project layout
 
-    main.py                starts the web app, MCP server or a download
+    main.py                starts the web app, the stdio bridge or a download
     pyproject.toml         packages and tool settings (exact versions in uv.lock)
     config.toml            port, folders and generation defaults
     prompt_guides/         text to give other AI models so they can write prompts, per kind of model
     server/
       config.py            reads config.toml
       logs.py              shared log file
-      lock.py              lets processes take turns, on every system
-      progress.py          shows clips made by MCP clients' own servers
+      lock.py              a file lock, so only one download runs at a time
       clients.py           names of the connected MCP clients
+      bridge.py            "main.py mcp": connects a stdio client to the web app
       memory.py            memory use of a process
       library.py           saved tracks (SQLite and WAV files)
       jobs.py              generation queue
+      studio.py            model actions shared by the page and MCP
       synth.py             plays written music with FluidSynth
       mcp_server.py        MCP tools
       prompts.py           fills in the prompt guide

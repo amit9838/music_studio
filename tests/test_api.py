@@ -1,9 +1,6 @@
 import io
 import re
-import subprocess
-import sys
 import tomllib
-from types import SimpleNamespace
 
 import pytest
 import soundfile as sf
@@ -98,22 +95,9 @@ def test_models(client, ready):
     assert client.put("/api/models/active", json={"id": "nope"}).status_code == 409
 
 
-def test_status_counts_servers_started_by_clients(client, monkeypatch):
-    monkeypatch.setattr(
-        system, "_client_processes", lambda: [(-1, 5.0, 100, 50.0), (-2, 6.0, 200, 30.0)]
-    )
-    monkeypatch.setattr(system.os, "cpu_count", lambda: 8)
-    status = client.get("/api/status").json()
-    assert (status["client_processes"], status["client_memory"]) == (2, 300)
-    assert status["client_cpu"] == 10
-    assert status["clients"] == ["MCP", "MCP"]  # neither has said its name
-    first = {"pid": -1, "name": "MCP", "started": 5.0, "memory": 100}
-    assert status["servers"][0] == first
-
-
 def test_dashboard(client, ready):
     status = client.get("/api/status").json()
-    assert status["mcp_enabled"] is False
+    assert status["mcp_enabled"] is True
     assert status["app_memory"] > 0
     assert client.get("/api/logs").status_code == 200
     guide = client.get("/api/prompt-guide").text
@@ -137,24 +121,14 @@ def test_guide_follows_the_model_in_use(client, ready, monkeypatch):
 
 
 def test_mcp_switch(client):
+    client.put("/api/mcp", json={"enabled": False})
     assert client.post("/mcp", json={}).status_code == 503
     client.put("/api/mcp", json={"enabled": True})
     assert client.post("/mcp", json={}).status_code != 503
 
 
-@pytest.mark.parametrize(
-    ("command", "folder", "ours"),
-    [
-        (["python", str(system.ROOT / "main.py"), "mcp"], "/", True),
-        (["python", "main.py", "mcp"], system.ROOT, True),
-        (["python", "main.py", "mcp"], "/", False),
-        (["python", str(system.ROOT / "main.py"), "web"], system.ROOT, False),
-        (None, "/", False),
-    ],
-)
-def test_finds_servers_that_clients_started(command, folder, ours):
-    process = SimpleNamespace(info={"cmdline": command}, cwd=lambda: str(folder))
-    assert system._is_our_server(process) is ours
+def test_health_names_the_app_and_version(client):
+    assert client.get("/health").json() == {"app": "music-studio", "version": system.VERSION}
 
 
 def test_connection_details_suit_any_client(client):
@@ -173,17 +147,3 @@ def test_every_page_in_the_menu_exists(client):
     page = client.get("/").text
     for name in set(re.findall(r'href="#([a-z]+)"', page)):
         assert f'id="{name}-page"' in page, name
-
-
-def test_stops_only_servers_of_this_app(client, monkeypatch):
-    command = [sys.executable, "-c", "import time; time.sleep(60)"]
-    other = subprocess.Popen(command)
-    try:
-        assert client.delete(f"/api/mcp/servers/{other.pid}").status_code == 404
-        assert other.poll() is None, "a process of something else must keep running"
-        monkeypatch.setattr(system, "_is_our_server", lambda process: process.pid == other.pid)
-        assert client.delete(f"/api/mcp/servers/{other.pid}").status_code == 204
-        assert other.wait(5) is not None
-        assert client.delete(f"/api/mcp/servers/{other.pid}").status_code == 404
-    finally:
-        other.kill()
