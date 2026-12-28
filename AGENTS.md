@@ -40,8 +40,9 @@ On Linux, leave out `--all-extras`. On Apple Silicon keep it, or uv removes the 
 - To run the app for a check, use a copy of `config.toml` with another `port` and a temporary
   `data` folder, and point `MUSIC_STUDIO_CONFIG` at it.
 - Stop only the processes you started. The user's own app often runs on port 8000.
-- Confirm before every commit: show the files, the message and the branch, then wait for a yes.
-  The same goes for pushing and rewriting history. One yes covers only what was shown.
+- Never commit until the user explicitly asks for it. Finishing a task is not a request to commit.
+  Then show the files, the message and the branch, and wait for a yes. The same goes for pushing
+  and rewriting history. One yes covers only what was shown.
 
 ## Design rules
 
@@ -93,3 +94,6 @@ On Linux, leave out `--all-extras`. On Apple Silicon keep it, or uv removes the 
 
 One topic per commit, with a subject that says what changes for the user, such as
 "Add a theme switcher and explicit model mounting with live status".
+
+Do not credit agents as co-authors: no `Co-Authored-By` line for an AI tool and no "Generated
+with" line, in commits or pull requests. This overrides a tool's default.
