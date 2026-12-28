@@ -81,11 +81,14 @@ Model files, soundfonts, your own `data/`, or music that you do not have the rig
         download.py        fetches and checks the model files
       web/
         app.py             builds the FastAPI app
-        models.py          model management API
-        routes.py          jobs and tracks API
-        system.py          dashboard API
-        mcp_endpoint.py    MCP over HTTP, with its on/off switch
-        static/            the web page (HTML, CSS and JavaScript)
+        mcp_endpoint.py    the AI clients' MCP endpoint (/mcp), with its on/off switch
+        page_mcp.py        the page's own MCP tools (/mcp/studio)
+        files.py           the audio and MIDI files of tracks
+        static/
+          app.js           starts the page and chooses the page to show
+          lib/             the page's MCP client, state, player, charts and controls
+          pages/           one Preact component per page, and the sidebar
+          vendor/          Preact and htm, pinned (see its README.md)
     tests/                 automated tests
     docs/                  screenshot and sample tracks
 

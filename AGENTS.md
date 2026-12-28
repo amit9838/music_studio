@@ -71,8 +71,12 @@ On Linux and Windows, leave out `--all-extras`. On Apple Silicon keep it, or uv 
 - Validate input where it enters. Raise `ValueError` with a message that says what is wrong and
   how to fix it, because the MCP client's model reads it and tries again.
 - Tool docstrings are the instructions a model sees. Keep them exact, with units and limits.
-- The page is plain JavaScript modules and CSS, with no build step or framework. Build elements
-  with `el()`, never `innerHTML`: prompts are untrusted text. Reuse the colour variables.
+- The page is Preact components written with htm templates, from the pinned files in
+  `server/web/static/vendor/`, with no build step. Put text in templates with `${…}`, which
+  escapes it, and never use `innerHTML` or `dangerouslySetInnerHTML`: prompts are untrusted
+  text. Reuse the colour variables.
+- The page acts only through MCP tools: AI clients' tools in `server/mcp_server.py`, the page's
+  own in `server/web/page_mcp.py`. Keep tools that delete or download off the AI clients' list.
 - Write interface text in plain words and sentence case.
 - Remove code that your change leaves unused, but leave unrelated code alone.
 

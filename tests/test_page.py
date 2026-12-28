@@ -4,29 +4,13 @@ import asyncio
 import re
 
 import pytest
-from conftest import wait_for
+from conftest import PAGE_HEADERS as HEADERS
+from conftest import ToolFailed, call, wait_for
 
 from server import mcp_server
 from server.jobs import queue
 from server.model import catalog
 from server.web import page_mcp
-
-HEADERS = {"Accept": "application/json, text/event-stream", "MCP-Protocol-Version": "2025-06-18"}
-
-
-class ToolFailed(Exception):
-    pass
-
-
-def call(client, name, headers=None, **arguments):
-    message = {"jsonrpc": "2.0", "id": 1, "method": "tools/call"}
-    message["params"] = {"name": name, "arguments": arguments}
-    reply = client.post(page_mcp.PATH, json=message, headers=HEADERS | (headers or {}))
-    assert reply.status_code == 200, reply.text
-    result = reply.json()["result"]
-    if result["isError"]:
-        raise ToolFailed(result["content"][0]["text"])
-    return result["structuredContent"]
 
 
 def make(client, prompt="calm piano", **settings):

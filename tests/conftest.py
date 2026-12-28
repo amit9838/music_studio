@@ -86,3 +86,25 @@ def ready():
 def client():
     with TestClient(app, base_url="http://127.0.0.1:8000") as test_client:
         yield test_client
+
+
+PAGE_HEADERS = {
+    "Accept": "application/json, text/event-stream",
+    "MCP-Protocol-Version": "2025-06-18",
+}
+
+
+class ToolFailed(Exception):
+    """A page tool answered with an error."""
+
+
+def call(client, name, headers=None, **arguments):
+    """Call a tool of the page's endpoint over HTTP, the way the page's mcp.js does."""
+    message = {"jsonrpc": "2.0", "id": 1, "method": "tools/call"}
+    message["params"] = {"name": name, "arguments": arguments}
+    reply = client.post("/mcp/studio", json=message, headers=PAGE_HEADERS | (headers or {}))
+    assert reply.status_code == 200, reply.text
+    result = reply.json()["result"]
+    if result["isError"]:
+        raise ToolFailed(result["content"][0]["text"])
+    return result["structuredContent"]

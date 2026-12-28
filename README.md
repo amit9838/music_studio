@@ -68,7 +68,8 @@ The second line downloads the default model (about 600 MB). You can skip it and 
 on the Models page instead. Interrupted downloads continue where they stopped.
 
 The page has no login, so keep it on this computer: do not change `host` in `config.toml` to
-an address that others can reach. The JSON API is documented at http://127.0.0.1:8000/docs.
+an address that others can reach. The page itself is an MCP client: it calls its own tools at
+`/mcp/studio`, which only this page may use.
 
 ## Connect an MCP client
 

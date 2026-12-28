@@ -3,7 +3,7 @@ from concurrent.futures import ThreadPoolExecutor
 from types import SimpleNamespace
 
 import pytest
-from conftest import install
+from conftest import call, install
 
 from server.model import catalog, download
 
@@ -89,7 +89,7 @@ def test_unsuitable_model_is_not_downloaded(monkeypatch):
 def test_checks_the_disk_space(monkeypatch, client):
     monkeypatch.setattr(catalog.shutil, "disk_usage", lambda place: SimpleNamespace(free=10**8))
     assert catalog.lacks_space("small-8bit") == "Needs 0.8 GB of free disk space"
-    models = {m["id"]: m for m in client.get("/api/models").json()["models"]}
+    models = {m["id"]: m for m in call(client, "studio_status")["models"]["models"]}
     assert models["small-8bit"]["blocked"] == "Needs 0.8 GB of free disk space"
     install("small-8bit")
     assert catalog.lacks_space("small-8bit") is None

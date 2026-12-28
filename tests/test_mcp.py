@@ -2,7 +2,7 @@ import asyncio
 import sys
 
 import pytest
-from conftest import install
+from conftest import call, install
 from mcp.server.fastmcp.exceptions import ToolError
 from mcp.shared.memory import create_connected_server_and_client_session as connect
 
@@ -85,12 +85,12 @@ def test_log_continues_after_the_file_is_replaced(written):
 def test_log_shows_1000_lines_and_can_be_cleared(client, written):
     for number in range(1100):
         logs.log.info("line %s", number)
-    lines = client.get("/api/logs").text.splitlines()
+    lines = call(client, "read_logs")["text"].splitlines()
     assert (len(lines), lines[-1][-8:]) == (1000, "ine 1099")
     old = logs.LOG_FILE.with_suffix(".old.log")
     old.write_text("older")
-    assert client.delete("/api/logs").status_code == 204
-    assert client.get("/api/logs").text == ""
+    call(client, "clear_logs")
+    assert call(client, "read_logs")["text"] == ""
     assert not old.exists()
     logs.log.info("after")
     assert written().endswith("after")
