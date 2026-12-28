@@ -135,10 +135,13 @@ Clips are still made one at a time across all servers and the web app. MCP over 
 ### Progress and logs
 
 The Overview page shows the live progress of clips made by any server on this computer that
-uses this folder. Those marked "From an MCP client" run in another process, so they cannot be
+uses this folder. Those marked "From" and a client's name run in another process, so they cannot be
 cancelled from the page. The memory and CPU figures include servers that clients started.
 
-The Logs page shows the latest 1,000 lines of `data/music.log`, which all servers share.
+The MCP page lists the servers that clients started, and can stop them. Some clients start a new
+one straight away.
+
+The Logs tab of the MCP page shows the latest 1,000 lines of `data/music.log`, which all servers share.
 Clear logs empties it and deletes the older `data/music.old.log`. `[web]` marks work from
 the web UI and `[mcp]` marks work from an MCP client. Each tool call is logged with its
 settings, including the prompt, and with its duration or error. After about 1 MB, the

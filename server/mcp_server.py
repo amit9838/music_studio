@@ -10,7 +10,7 @@ from typing import Any
 
 from mcp.server.fastmcp import FastMCP
 
-from . import library, progress, synth
+from . import clients, library, progress, synth
 from .jobs import queue
 from .logs import log, setup_logging, source
 from .model import catalog
@@ -20,10 +20,25 @@ WAIT_SECONDS = 45  # reply before typical MCP client timeouts
 
 
 class LoggedMCP(FastMCP):
-    """Writes every tool call and its outcome to the shared log."""
+    """Writes every tool call and its outcome to the shared log, and notes who is connected."""
+
+    stdio = False  # whether a client started this process for itself
+
+    def _client(self) -> str:
+        try:
+            name = clients.name_of(self.get_context().session)
+        except ValueError:  # called without a client, as the tests do
+            return clients.FALLBACK
+        (clients.share if self.stdio else clients.seen)(name)
+        return name
+
+    async def list_tools(self) -> list[Any]:
+        self._client()  # clients ask for the tools as soon as they connect
+        return await super().list_tools()
 
     async def call_tool(self, name: str, arguments: dict[str, Any]) -> Any:
         token = source.set("mcp")
+        client_token = clients.current.set(self._client())
         started = time.monotonic()
         details = ", ".join(f"{key}={value!r}" for key, value in arguments.items())
         log.info("Tool call: %s(%s)", name, details)
@@ -38,6 +53,7 @@ class LoggedMCP(FastMCP):
             log.error("Tool failed: %s: %s", name, " ".join(str(exc).split()))
             raise
         finally:
+            clients.current.reset(client_token)
             source.reset(token)
 
 
@@ -140,5 +156,6 @@ def list_music() -> list[dict]:
 def run() -> None:
     setup_logging("mcp")
     queue.on_change = progress.share
+    mcp.stdio = True
     log.info("MCP server started by a client (stdio)")
     mcp.run()

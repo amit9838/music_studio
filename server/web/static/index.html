@@ -20,7 +20,6 @@
     <a href="#library" data-icon="library">Library <span class="count" id="navTracks"></span></a>
     <a href="#models" data-icon="models">Models</a>
     <a href="#mcp" data-icon="plug">MCP</a>
-    <a href="#logs" data-icon="logs">Logs</a>
     <a href="#help" data-icon="help">Help</a>
   </nav>
   <button type="button" class="mount" id="mount" popovertarget="mountMenu" aria-describedby="sideState">
@@ -125,25 +124,40 @@
     <div class="list" id="synthRow"></div>
   </section>
 
-  <section id="mcp-page" class="page" hidden>
+  <div id="mcpTabs" class="page" hidden>
     <h1>MCP</h1>
-    <div class="panel narrow">
-      <div class="head"><h2 class="with-dot"><span class="dot" id="mcpDot"></span>MCP server: <span id="mcpState"></span></h2><button type="button" class="primary" id="mcpToggle">Start</button></div>
-      <p>Lets any MCP client, such as an AI assistant or a code editor, make music through this app and share its loaded model.</p>
-      <p>Start the server, then add this address to your client as a streamable HTTP server:</p>
-      <pre id="mcpUrl"></pre>
-      <button type="button" data-copy="mcpUrl" data-icon="copy">Copy address</button>
-      <h2 class="group">Or let your client start it</h2>
-      <p>This works without the web app. Most clients accept this in their MCP settings file:</p>
-      <pre id="mcpConfig"></pre>
-      <button type="button" data-copy="mcpConfig" data-icon="copy">Copy settings</button>
-      <p class="hint" id="clients"></p>
+    <div class="tabs" role="navigation" aria-label="MCP">
+      <a href="#mcp" id="connectionTab">Connection</a>
+      <a href="#logs">Logs</a>
+    </div>
+  </div>
+
+  <section id="mcp-page" class="page" hidden>
+    <h2 class="list-title">Connect to this app</h2>
+    <div class="list topics">
+      <div><h3>Server</h3><div>
+        <div class="head"><span class="with-dot"><span class="dot" id="mcpDot"></span><span id="mcpState" role="status"></span></span><button type="button" class="primary" id="mcpToggle">Start</button></div>
+        <p class="hint">Lets any MCP client, such as an AI assistant or a code editor, make music through this app and share its loaded model.</p>
+      </div></div>
+      <div><h3>Started by clients</h3><div id="clients"></div></div>
+      <div><h3>Address</h3><div>
+        <p>Start the server, then add this to your client as a streamable HTTP server.</p>
+        <pre id="mcpUrl"></pre>
+        <button type="button" data-copy="mcpUrl" data-icon="copy">Copy address</button>
+      </div></div>
+    </div>
+    <h2 class="list-title">Or let your client start it</h2>
+    <div class="list topics">
+      <div><h3>Settings</h3><div>
+        <p>This works without the web app. Most clients accept this in their MCP settings file.</p>
+        <pre id="mcpConfig"></pre>
+        <button type="button" data-copy="mcpConfig" data-icon="copy">Copy settings</button>
+      </div></div>
     </div>
   </section>
 
   <section id="logs-page" class="page" hidden>
-    <div class="head"><h1>Logs</h1><div class="actions"><button type="button" data-copy="logText" data-icon="copy">Copy logs</button><button type="button" class="danger" id="clearLogs" data-icon="delete">Clear logs</button></div></div>
-    <p class="hint">The latest 1,000 lines.</p>
+    <div class="head"><p class="hint">The latest 1,000 lines, from this app and from servers that MCP clients started.</p><div class="actions"><button type="button" data-copy="logText" data-icon="copy">Copy logs</button><button type="button" class="danger" id="clearLogs" data-icon="delete">Clear logs</button></div></div>
     <pre id="logText" class="tall" tabindex="0" aria-label="Logs"></pre>
   </section>
 
@@ -156,13 +170,21 @@
   </div>
 
   <section id="help-page" class="page" hidden>
-    <ol class="panel narrow steps">
-      <li><h2>Choose a model</h2><p>Download one on the <a href="#models">Models</a> page, then press Use. The list shows what each model is best for and whether you may use its clips commercially.</p></li>
-      <li><h2>Make a clip</h2><p>On the <a href="#overview">Overview</a> page, describe the genre, instruments, mood and tempo, then press Generate. For tips and examples, open a model on the <a href="#models">Models</a> page and look at its prompt guide. Finished clips are saved in your <a href="#library">Library</a>.</p></li>
-      <li><h2>Connect an AI assistant</h2><p>Any MCP client can make music through this app. The <a href="#mcp">MCP</a> page has the address and settings to copy.</p></li>
-      <li><h2>Ask for written music</h2><p>With FluidSynth, a connected assistant can write a piece note by note, up to 10 minutes long. The <a href="#models">Models</a> page shows whether it is ready and how to set it up.</p></li>
-      <li><h2>If something goes wrong</h2><p>Look at the <a href="#logs">Logs</a> page first. You can report a problem on <a href="https://github.com/amit9838/music_studio/issues" target="_blank" rel="noopener">GitHub</a>. Logs contain your prompts, so remove anything private before you share them.</p></li>
-    </ol>
+    <h2 class="list-title">Make your first clip</h2>
+    <div class="list topics">
+      <div><h3>Choose a model</h3><p>Open <a href="#models">Models</a>, download one and press Use. The list shows what each model is best for, and whether you may use its clips commercially.</p></div>
+      <div><h3>Describe the music</h3><p>Open <a href="#overview">Overview</a>, name a style, a few instruments, the mood and the tempo, then press Generate. For example: "Gentle piano and strings, hopeful and calm, 70 BPM".</p></div>
+      <div><h3>Find your clips</h3><p>Finished clips are saved in your <a href="#library">Library</a>, where you can play, download or delete them.</p></div>
+    </div>
+    <h2 class="list-title">Do more</h2>
+    <div class="list topics">
+      <div><h3>Connect an AI assistant<span class="hint">Optional</span></h3><p>An assistant that supports MCP can make music for you through this app. Open <a href="#mcp">MCP</a> and copy the address or the settings into your assistant.</p></div>
+      <div><h3>Ask for written music<span class="hint">Optional</span></h3><p>A connected assistant can also write a piece note by note, up to 10 minutes long. This uses FluidSynth. Open <a href="#models">Models</a> to see whether it is ready.</p></div>
+    </div>
+    <h2 class="list-title">Get help</h2>
+    <div class="list topics">
+      <div><h3>If something goes wrong</h3><p>Look at <a href="#logs">Logs</a> first. You can also <a href="https://github.com/amit9838/music_studio/issues" target="_blank" rel="noopener">report the problem on GitHub</a>. Logs contain your prompts, so remove anything private before you share them.</p></div>
+    </div>
   </section>
 
   <section id="about-page" class="page" hidden>

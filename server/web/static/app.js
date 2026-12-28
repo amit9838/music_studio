@@ -3,10 +3,10 @@ import {barChart, blank, lineChart} from './charts.js';
 import {icon, modelChip} from './icons.js';
 import {drawModels, drawSynth, switching, usable} from './models.js';
 import {drawJobs, drawTracks} from './tracks.js';
-import {$, SYNTH, api, bytes, copy, el, redraw, seconds, showError, terms} from './util.js';
+import {$, SYNTH, api, button, bytes, copy, el, redraw, seconds, showError, terms, when} from './util.js';
 
 const PAGES = ['overview', 'library', 'models', 'mcp', 'logs', 'help', 'about'];
-const HELP = ['help', 'about'];  // tabs of the Help page
+const TABS = {mcp: ['mcp', 'logs'], help: ['help', 'about']};  // menu items that hold several pages
 const HISTORY = 5 * 60 * 1000;
 const SETTINGS = ['seconds', 'guidance', 'temperature'];
 const memory = [];
@@ -77,7 +77,7 @@ function draw() {
   drawJobs(jobs, run);
   drawTracks({tracks, models: models.models}, {run, reuse});
   drawTiles(latest);
-  drawMcp(status);
+  drawMcp(latest);
   $('disk').textContent = `${bytes(status.model_disk)} used on disk`;
   if (page === 'overview') drawCharts(latest);
 }
@@ -88,7 +88,7 @@ function studioState({jobs, models}) {
   const name = id => models.models.find(m => m.id === id)?.name;
   const running = jobs.find(j => j.status === 'running' && !j.external) || jobs.find(j => j.status === 'running');
   if (state === 'unmounting' || state === 'mounting') return {dot: 'busy', text: state === 'mounting' ? 'Starting' : 'Stopping', detail: name(model)};
-  if (running) return {dot: 'busy making', text: `Generating ${running.progress}%`, detail: running.external ? 'From an MCP client' : next && next !== model ? `Then switches to ${name(next)}` : name(model) || ''};
+  if (running) return {dot: 'busy making', text: `Generating ${running.progress}%`, detail: running.external || running.client ? `From ${running.client || 'MCP'}` : next && next !== model ? `Then switches to ${name(next)}` : name(model) || ''};
   if (next && next !== model) return {dot: 'busy', text: model ? 'Stopping' : 'Starting', detail: name(model || next)};
   if (state === 'mounted') return {dot: 'on', text: 'Ready', detail: name(model)};
   return {dot: 'off', text: 'Not ready', detail: models.models.some(usable) ? 'Choose a model' : 'Download a model'};
@@ -132,20 +132,29 @@ function placeMenu() {
   menu.bottom = above ? innerHeight - box.top + 8 + 'px' : 'auto';
 }
 
+/** Who is connected, such as "Name", "Name, 2 connections" or "Name and 1 more". */
+function clientNames(names) {
+  const different = [...new Set(names)].sort((a, b) => (a === 'MCP') - (b === 'MCP'));  // real names first
+  if (different.length > 1) return `${different[0]} and ${different.length - 1} more`;
+  return names.length > 1 ? `${names[0]}, ${names.length} connections` : names[0];
+}
+
 function drawTiles({jobs, tracks, models, status}) {
   const studio = studioState({jobs, models});
   const licensed = new Set([...models.models, SYNTH].filter(m => m.license.commercial).map(m => m.id));
   const commercial = tracks.filter(t => licensed.has(t.model)).length;
+  const making = jobs.some(j => (j.external || j.client) && j.status === 'running');
+  const live = status.mcp_enabled || status.client_processes > 0;
   const tiles = [
-    ['Studio', studio.text, studio.detail],
+    ['Studio', studio.text.replace('Generating ', ''), (studio.text.startsWith('Generating') ? 'Generating. ' : '') + (studio.detail || ''), studio.dot],
     ['Tracks', tracks.length, `${commercial} for commercial use`],
-    ...(status.synth ? [['FluidSynth', status.synth.ready ? 'Ready' : 'Not ready', status.synth.ready ? `${status.synth.instruments.length} instruments, ${status.synth.pieces} written pieces` : 'See the Models page']] : []),
+    ...(status.synth ? [['FluidSynth', status.synth.ready ? 'Ready' : 'Not ready', status.synth.ready ? `${status.synth.instruments.length} instruments, ${status.synth.pieces} written pieces` : 'See the Models page', status.synth.ready ? 'on' : 'off']] : []),
     ['App memory', bytes(status.app_memory + status.client_memory), `${bytes(status.system_memory_free)} free of ${bytes(status.system_memory_total)}`],
     ['App CPU', Math.round(status.app_cpu + status.client_cpu) + '%', status.client_processes ? 'of this computer, with MCP clients' : 'of this computer'],
-    ['MCP server', jobs.some(j => j.external && j.status === 'running') ? 'Making a clip' : status.mcp_enabled || status.client_processes ? 'Running' : 'Stopped', status.client_processes ? `${status.client_processes} started by MCP clients` : 'Controlled on the MCP page'],
+    ['MCP server', making ? 'Working' : live ? 'Running' : 'Stopped', status.clients?.length ? clientNames(status.clients) : 'Controlled on the MCP page', making ? 'busy making' : live ? 'on' : 'idle'],
   ];
-  redraw($('tiles'), tiles, () => tiles.map(([name, value, detail]) => el('div', {},
-    el('dt', {textContent: name}), el('dd', {}, el('strong', {textContent: value}), el('span', {className: 'hint', textContent: detail})))));
+  redraw($('tiles'), tiles, () => tiles.map(([name, value, detail, dot]) => el('div', {},
+    el('dt', {textContent: name}), el('dd', {}, el('strong', {}, ...(dot ? [el('span', {className: 'dot ' + dot})] : []), String(value)), el('span', {className: 'hint', textContent: detail})))));
 }
 
 function drawCharts({tracks, models}) {
@@ -162,15 +171,24 @@ function drawCharts({tracks, models}) {
   } else blank($('speedChart'), 'No clips yet');
 }
 
-function drawMcp(status) {
-  $('mcpState').textContent = status.mcp_enabled ? 'running' : 'stopped';
+function drawMcp({jobs, status}) {
+  $('connectionTab').textContent = status.clients?.length ? `Connection (${status.clients.length})` : 'Connection';
+  $('mcpState').textContent = status.mcp_enabled ? 'Running' : 'Stopped';
   $('mcpDot').className = 'dot' + (status.mcp_enabled ? ' on' : '');
   redraw($('mcpToggle'), status.mcp_enabled, () => status.mcp_enabled ? [icon('stop'), 'Stop'] : [icon('play'), 'Start']);
   $('mcpToggle').onclick = () => run(() => api('mcp', 'PUT', {enabled: !status.mcp_enabled}));
   $('mcpUrl').textContent = status.mcp_url;
   $('mcpConfig').textContent = JSON.stringify(status.mcp_config, null, 2);
-  $('clients').textContent = status.client_processes
-    ? `MCP clients have also started ${status.client_processes} server(s) of their own, using ${bytes(status.client_memory)}.` : '';
+  const working = new Set(jobs.filter(j => j.external).map(j => j.pid));
+  redraw($('clients'), [status.servers, [...working]], () => status.servers?.length ? [
+    el('p', {className: 'hint', textContent: 'Each session of a client starts its own server, and normally stops it when it closes.'}),
+    ...status.servers.map(server => el('div', {className: 'server'},
+      el('div', {}, el('strong', {className: 'with-dot'}, el('span', {className: 'dot ' + (working.has(server.pid) ? 'busy making' : 'on')}), server.name), el('span', {className: 'hint', textContent: `Started ${when(server.started)}, ${bytes(server.memory)}${working.has(server.pid) ? ', making a clip' : ''}`})),
+      button('Stop', () => {
+        const warning = working.has(server.pid) ? ' It is making a clip, which will be lost.' : '';
+        if (confirm(`Stop the server that ${server.name} started?${warning} That client cannot make music until it reconnects.`)) run(() => api('mcp/servers/' + server.pid, 'DELETE'));
+      }, '', 'stop')))]
+    : [el('p', {textContent: 'None right now.'})]);
 }
 
 async function drawLogs() {
@@ -188,10 +206,10 @@ function showPage() {
   const wanted = location.hash.slice(1);
   page = PAGES.includes(wanted) ? wanted : 'overview';
   for (const name of PAGES) $(name + '-page').hidden = name !== page;
-  const help = HELP.includes(page);
-  $('helpTabs').hidden = !help;
+  const group = Object.keys(TABS).find(name => TABS[name].includes(page));
+  for (const name in TABS) $(name + 'Tabs').hidden = name !== group;
   for (const link of document.querySelectorAll('nav a, .tabs a')) {
-    if (link.hash === '#' + page || help && link.matches('nav [href="#help"]')) link.setAttribute('aria-current', 'page');
+    if (link.hash === '#' + page || link.closest('nav') && link.hash === '#' + group) link.setAttribute('aria-current', 'page');
     else link.removeAttribute('aria-current');
   }
   scrollTo(0, 0);

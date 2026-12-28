@@ -12,7 +12,7 @@ from .config import DATA_DIR
 from .logs import log
 
 FOLDER = DATA_DIR / "progress"
-SHOWN = ("id", "status", "progress", "prompt", "seconds", "model", "created")
+SHOWN = ("id", "status", "progress", "prompt", "seconds", "model", "created", "client")
 
 
 def share(jobs: list[dict]) -> None:
@@ -44,7 +44,7 @@ def shared() -> list[dict]:
         except psutil.NoSuchProcess:
             running = False
         if running:
-            found += [job | {"external": True} for job in data["jobs"]]
+            found += [job | {"external": True, "pid": int(file.stem)} for job in data["jobs"]]
         else:
             file.unlink(missing_ok=True)  # that process ended in the middle of a clip
     return sorted(found, key=lambda job: job["created"])

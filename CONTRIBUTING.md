@@ -37,8 +37,8 @@ GitHub runs the checks on macOS, Linux and Windows for every push and pull reque
 ## Report a bug
 
 Say what you did, what you expected and what happened. Include your system and its version,
-your processor and the model. Useful lines from the Logs page help too, but they contain your prompts, so
-remove anything private.
+your processor and the model. Useful lines from the Logs tab of the MCP page help too, but they
+contain your prompts, so remove anything private.
 
 ## Add a model
 
@@ -64,6 +64,7 @@ Model files, soundfonts, your own `data/`, or music that you do not have the rig
       logs.py              shared log file
       lock.py              lets processes take turns, on every system
       progress.py          shows clips made by MCP clients' own servers
+      clients.py           names of the connected MCP clients
       memory.py            memory use of a process
       library.py           saved tracks (SQLite and WAV files)
       jobs.py              generation queue

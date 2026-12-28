@@ -1,5 +1,7 @@
 import io
 import re
+import subprocess
+import sys
 import tomllib
 from types import SimpleNamespace
 
@@ -97,11 +99,16 @@ def test_models(client, ready):
 
 
 def test_status_counts_servers_started_by_clients(client, monkeypatch):
-    monkeypatch.setattr(system, "_client_processes", lambda: [(100, 50.0), (200, 30.0)])
+    monkeypatch.setattr(
+        system, "_client_processes", lambda: [(-1, 5.0, 100, 50.0), (-2, 6.0, 200, 30.0)]
+    )
     monkeypatch.setattr(system.os, "cpu_count", lambda: 8)
     status = client.get("/api/status").json()
     assert (status["client_processes"], status["client_memory"]) == (2, 300)
     assert status["client_cpu"] == 10
+    assert status["clients"] == ["MCP", "MCP"]  # neither has said its name
+    first = {"pid": -1, "name": "MCP", "started": 5.0, "memory": 100}
+    assert status["servers"][0] == first
 
 
 def test_dashboard(client, ready):
@@ -166,3 +173,17 @@ def test_every_page_in_the_menu_exists(client):
     page = client.get("/").text
     for name in set(re.findall(r'href="#([a-z]+)"', page)):
         assert f'id="{name}-page"' in page, name
+
+
+def test_stops_only_servers_of_this_app(client, monkeypatch):
+    command = [sys.executable, "-c", "import time; time.sleep(60)"]
+    other = subprocess.Popen(command)
+    try:
+        assert client.delete(f"/api/mcp/servers/{other.pid}").status_code == 404
+        assert other.poll() is None, "a process of something else must keep running"
+        monkeypatch.setattr(system, "_is_our_server", lambda process: process.pid == other.pid)
+        assert client.delete(f"/api/mcp/servers/{other.pid}").status_code == 204
+        assert other.wait(5) is not None
+        assert client.delete(f"/api/mcp/servers/{other.pid}").status_code == 404
+    finally:
+        other.kill()

@@ -13,7 +13,7 @@ from typing import Any
 import numpy as np
 import soundfile as sf
 
-from . import library
+from . import clients, library
 from .config import AUDIO_DIR, DATA_DIR, GEN, PYTHON, ROOT
 from .lock import FileLock
 from .logs import log, source
@@ -100,6 +100,7 @@ class JobQueue:
             "model": model_id,
             "created": time.time(),
             "source": source.get(),
+            "client": clients.current.get(),
         }
         self.jobs[job["id"]] = job
         self._events[job["id"]] = threading.Event()

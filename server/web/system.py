@@ -10,7 +10,7 @@ from fastapi import APIRouter, HTTPException
 from fastapi.responses import PlainTextResponse
 from pydantic import BaseModel
 
-from .. import library, synth
+from .. import clients, library, synth
 from ..config import GEN, MODELS_DIR, ROOT, VERSION
 from ..jobs import queue
 from ..logs import clear_log, log, read_log
@@ -49,14 +49,21 @@ def _is_our_server(process: psutil.Process) -> bool:
     return script.resolve() == ROOT / "main.py"
 
 
-def _client_processes() -> list[tuple[int, float]]:
-    """Memory and CPU use of MCP servers that clients started. Each may hold its own model."""
+def _client_processes() -> list[tuple[int, float, int, float]]:
+    """Id, start time, memory and CPU use of servers that clients started. Each may hold a model."""
     found = []
     for process in psutil.process_iter(["cmdline"]):
         with contextlib.suppress(psutil.Error):  # it may have just ended
             if _is_our_server(process):
                 # process_iter keeps its objects, so this is the use since the last call.
-                found.append((process_memory(process.pid), process.cpu_percent()))
+                found.append(
+                    (
+                        process.pid,
+                        process.create_time(),
+                        process_memory(process.pid),
+                        process.cpu_percent(),
+                    )
+                )
     return found
 
 
@@ -64,7 +71,8 @@ def _client_processes() -> list[tuple[int, float]]:
 def status() -> dict:
     tracks = library.list_tracks()
     memory = psutil.virtual_memory()
-    clients = _client_processes()
+    servers = _client_processes()
+    names = clients.names(pid for pid, *_ in servers)
     cores = os.cpu_count() or 1
     return {
         "generating": any(j["status"] == "running" for j in list(queue.jobs.values())),
@@ -82,9 +90,14 @@ def status() -> dict:
         "mcp_enabled": McpSwitch.enabled,
         "mcp_url": MCP_URL,
         "mcp_config": _MCP_CONFIG,
-        "client_processes": len(clients),
-        "client_memory": sum(used for used, _ in clients),
-        "client_cpu": sum(cpu for _, cpu in clients) / cores,
+        "clients": names + (clients.recent() if McpSwitch.enabled else []),
+        "servers": [
+            {"pid": pid, "name": name, "started": started, "memory": used}
+            for name, (pid, started, used, _) in zip(names, servers, strict=True)
+        ],
+        "client_processes": len(servers),
+        "client_memory": sum(used for _, _, used, _ in servers),
+        "client_cpu": sum(cpu for *_, cpu in servers) / cores,
     }
 
 
@@ -94,6 +107,24 @@ def set_mcp(state: McpState) -> dict:
         McpSwitch.enabled = state.enabled
         log.info("MCP server %s", f"started at {MCP_URL}" if state.enabled else "stopped")
     return {"enabled": McpSwitch.enabled}
+
+
+@router.delete("/mcp/servers/{pid}", status_code=204)
+def stop_server(pid: int) -> None:
+    """Stop an MCP server that a client started. Refuses any other process."""
+    try:
+        process = next(p for p in psutil.process_iter(["cmdline"]) if p.pid == pid)
+        if not _is_our_server(process):
+            raise HTTPException(404, "That is not a server of this app")
+        process.terminate()
+        process.wait(timeout=5)
+    except (StopIteration, psutil.NoSuchProcess):
+        raise HTTPException(404, "That server has already stopped") from None
+    except psutil.TimeoutExpired:
+        raise HTTPException(409, "The server is still stopping. Try again in a moment.") from None
+    except psutil.AccessDenied:
+        raise HTTPException(403, "This app is not allowed to stop that server") from None
+    log.info("Stopped the MCP server that a client started (process %s)", pid)
 
 
 @router.get("/logs", response_class=PlainTextResponse)
