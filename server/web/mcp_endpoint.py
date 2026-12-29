@@ -25,3 +25,20 @@ class McpSwitch:
             await JSONResponse({"error": message}, 503)(scope, receive, send)
         else:
             await self.app(scope, receive, send)
+
+
+# The SDK has no public way to list or end sessions, so these two use its session manager's
+# own records. tests/test_page.py fails if a newer SDK changes them.
+def is_open(session_id: str) -> bool:
+    """Whether this MCP session is still connected."""
+    return session_id in mcp.session_manager._server_instances
+
+
+async def disconnect(session_id: str) -> bool:
+    """End an MCP session. Its next request is answered 404. False if it had already ended."""
+    manager = mcp.session_manager
+    transport = manager._server_instances.get(session_id)
+    if transport is None:
+        return False
+    await manager._discard_session(session_id, transport)
+    return True

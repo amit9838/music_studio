@@ -2,6 +2,7 @@ import json
 
 import httpx
 import pytest
+from conftest import call
 
 from server import bridge, clients
 from server.config import VERSION
@@ -22,14 +23,17 @@ INIT = {
 @pytest.fixture
 def talk(client):
     """Send messages through a bridge to the app, and collect what the client would read."""
-    replies = []
-    link = bridge.Bridge(client, "http://127.0.0.1:8000/mcp", lambda text: replies.append(text))
+    replies, stops = [], []
+    link = bridge.Bridge(
+        client, "http://127.0.0.1:8000/mcp", replies.append, on_stop=lambda: stops.append(True)
+    )
 
     def send(message):
         replies.clear()
         link.handle(json.dumps(message))
         return [json.loads(reply) for reply in replies]
 
+    send.stops = stops
     yield send
     link.close()
 
@@ -48,7 +52,8 @@ def test_forwards_requests_and_replies(talk, ready):
     [made] = talk({"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": call})
     assert made["id"] == 3
     assert json.loads(made["result"]["content"][0]["text"])["status"] == "done"
-    assert "Some Editor" in clients.recent()  # the client's own name reaches the studio
+    names = [client["name"] for client in clients.recent()]
+    assert "Some Editor" in names  # the client's own name reaches the studio
 
 
 def test_a_stopped_endpoint_is_explained(talk):
@@ -120,3 +125,13 @@ def test_a_studio_that_never_starts_is_reported(monkeypatch):
 def test_a_wrong_program_or_version_is_refused(health, problem):
     with pytest.raises(SystemExit, match=problem):
         bridge.ensure_studio(answering(**{"/health": health}), start=lambda: None)
+
+
+def test_a_connection_the_user_stopped_ends_the_bridge(talk, client):
+    connect(talk)
+    talk({"jsonrpc": "2.0", "id": 2, "method": "tools/list"})
+    [connection] = call(client, "studio_status")["mcp"]["clients"]
+    call(client, "stop_client", id=connection["id"])
+    [reply] = talk({"jsonrpc": "2.0", "id": 3, "method": "tools/list"})
+    assert reply["error"]["message"] == bridge.STOPPED
+    assert talk.stops == [True]

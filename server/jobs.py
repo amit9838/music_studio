@@ -35,6 +35,7 @@ class Job:
     model: str
     source: str | None = None  # who asked, for the log: web or mcp
     client: str | None = None  # the MCP client that asked, if any
+    connection: str | None = None  # and its connection, for the dashboard
     id: str = field(default_factory=lambda: uuid.uuid4().hex[:8])
     created: float = field(default_factory=time.time)
     status: str = "queued"  # then running, and done, failed or cancelled
@@ -50,8 +51,8 @@ class Job:
         return self.status in UNFINISHED
 
     def public(self) -> dict[str, Any]:
-        """What clients see: every field that is set, except who asked, which only the log needs."""
-        hidden = {"source"}
+        """What clients see: every field that is set, except the internal record of who asked."""
+        hidden = {"source", "connection"}
         return {k: v for k, v in asdict(self).items() if v is not None and k not in hidden}
 
 
@@ -123,6 +124,7 @@ class JobQueue:
             model=model_id,
             source=source.get(),
             client=clients.current.get(),
+            connection=clients.connection.get(),
         )
         self.jobs[job.id] = job
         self._events[job.id] = threading.Event()

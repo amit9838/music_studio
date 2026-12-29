@@ -1,4 +1,7 @@
-"""The names of connected MCP clients, for the dashboard and the log."""
+"""The connected MCP clients, for the dashboard and the log.
+
+Each connection is known by its MCP session id. Without one, as in the tests, by its name.
+"""
 
 import time
 from contextvars import ContextVar
@@ -8,9 +11,10 @@ FALLBACK = "MCP"  # for a client that has not said its name
 RECENT_SECONDS = 300
 MAX_NAME = 40
 
-# Who the current tool call is for.
+# Who the current tool call is for: the client's name, and its connection.
 current: ContextVar[str | None] = ContextVar("client", default=None)
-_seen: dict[str, float] = {}
+connection: ContextVar[str | None] = ContextVar("connection", default=None)
+_seen: dict[str, tuple[str, float]] = {}  # connection: (name, last use)
 
 
 def _tidy(name: str) -> str:
@@ -28,12 +32,22 @@ def name_of(session: Any) -> str:
     return _tidy(name) or FALLBACK
 
 
-def seen(name: str) -> None:
-    """Note that this client is using the studio."""
-    _seen[name] = time.monotonic()
+def seen(name: str, session_id: str | None = None) -> str:
+    """Note that this client is using the studio. Returns the id of its connection."""
+    key = session_id or name
+    _seen[key] = (name, time.monotonic())
+    return key
 
 
-def recent() -> list[str]:
-    """Clients that used the studio in the last few minutes."""
+def recent() -> list[dict[str, str]]:
+    """Connections used in the last few minutes, as {"id", "name"}, oldest first."""
     now = time.monotonic()
-    return [name for name, last in _seen.items() if now - last < RECENT_SECONDS]
+    return [
+        {"id": key, "name": name}
+        for key, (name, last) in list(_seen.items())
+        if now - last < RECENT_SECONDS
+    ]
+
+
+def forget(key: str) -> None:
+    _seen.pop(key, None)

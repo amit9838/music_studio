@@ -13,9 +13,21 @@ export function Tabs({label, tabs, page}) {
     </div>`;
 }
 
+function Client({client: {id, name, working}}) {
+  const stop = () => {
+    const clip = working ? ' The clip it is making will still be finished and saved.' : '';
+    if (confirm(`Stop the connection of ${name}?${clip} It can connect again later.`)) act('stop_client', {id});
+  };
+  return html`
+    <div class="client">
+      <strong class="with-dot"><${Dot} kind=${working ? 'busy making' : 'on'} />${name}</strong>
+      <span class="hint">${working ? 'Working' : 'Connected'}</span>
+      <${Button} icon="stop" onClick=${stop}>Stop</${Button}>
+    </div>`;
+}
+
 export function Connection() {
-  const {mcp, jobs} = useStore().status;
-  const making = new Set(jobs.filter(j => j.status === 'running').map(j => j.client));
+  const {mcp} = useStore().status;
   const config = JSON.stringify(mcp.config, null, 2);
   return html`
     <section class="page">
@@ -29,8 +41,9 @@ export function Connection() {
           <p class="hint">Lets any MCP client, such as an AI assistant or a code editor, make music through this app. Every client shares the model in memory.</p>
         </div></div>
         <div><h3>Clients</h3><div>
-          ${mcp.clients.length ? mcp.clients.map(name => html`
-            <div class="server"><strong class="with-dot"><${Dot} kind=${making.has(name) ? 'busy making' : 'on'} />${name}</strong></div>`)
+          ${mcp.clients.length ? html`
+            ${mcp.clients.map(client => html`<${Client} key=${client.id} client=${client} />`)}
+            <p class="hint">Stop ends one client's connection. A client that connects by address may reconnect by itself. To keep every client out, stop the server.</p>`
             : html`<p>None in the last 5 minutes.</p>`}
         </div></div>
         <div><h3>Address</h3><div>

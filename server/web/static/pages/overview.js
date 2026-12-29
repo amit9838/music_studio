@@ -28,12 +28,13 @@ function Tiles({status}) {
     ['FluidSynth', synth.ready ? 'Ready' : 'Not ready', synth.ready ? `${synth.instruments.length} instruments, ${synth.pieces} written pieces` : 'See the Models page', synth.ready ? 'on' : 'off'],
     ['App memory', bytes(system.app_memory), `${bytes(system.memory_free)} free of ${bytes(system.memory_total)}`],
     ['App CPU', Math.round(system.app_cpu) + '%', 'of this computer'],
-    ['MCP server', making ? 'Working' : mcp.enabled ? 'Running' : 'Stopped', mcp.clients.length ? clientNames(mcp.clients) : 'Controlled on the MCP page', making ? 'busy making' : mcp.enabled ? 'on' : 'idle'],
+    ['MCP server', making ? 'Working' : mcp.enabled ? 'Running' : 'Stopped', mcp.clients.length ? clientNames(mcp.clients.map(c => c.name)) : 'No clients', making ? 'busy making' : mcp.enabled ? 'on' : 'idle', {href: '#mcp', text: 'Manage'}],
   ];
   return html`
     <dl class="tiles">
-      ${tiles.map(([name, value, detail, dot]) => html`
-        <div><dt>${name}</dt><dd><strong>${dot && html`<${Dot} kind=${dot} />`}${String(value)}</strong><span class="hint">${detail}</span></dd></div>`)}
+      ${tiles.map(([name, value, detail, dot, link]) => html`
+        <div><dt>${name}</dt><dd><strong>${dot && html`<${Dot} kind=${dot} />`}${String(value)}</strong><span class="hint">${detail}</span>
+          ${link && html`<a class="more" href=${link.href}>${link.text}</a>`}</dd></div>`)}
     </dl>`;
 }
 

@@ -144,7 +144,11 @@ web app. If another program uses the port, choose another `port` in `config.toml
 The Overview page shows the live progress of every clip, from the page or from a client. Clips
 from a client are marked "From" and its name, and you can cancel any of them.
 
-The MCP page lists the clients that used the app in the last 5 minutes.
+The MCP page lists the clients that are connected and used the app in the last 5 minutes, marks
+the one making a clip as Working, and can stop any one of them. A client that `main.py mcp`
+connects then reports that you stopped it and exits; its clip is still finished and saved. A
+client that connects by address may reconnect by itself, so stop the server to keep every
+client out.
 
 The Logs tab of the MCP page shows the latest 1,000 lines of `data/music.log`.
 Clear logs empties it and deletes the older `data/music.old.log`. `[web]` marks work from

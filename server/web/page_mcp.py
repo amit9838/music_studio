@@ -20,6 +20,7 @@ from ..logs import clear_log, log, read_log
 from ..memory import process_memory
 from ..model import download
 from ..prompts import prompt_guide
+from . import mcp_endpoint
 from .mcp_endpoint import MCP_URL, McpSwitch
 
 PATH = "/mcp/studio"
@@ -44,6 +45,18 @@ _MCP_CONFIG = {
     "mcpServers": {"musicgen": {"command": sys.executable, "args": [str(ROOT / "main.py"), "mcp"]}}
 }
 DONE: Result = {"ok": True}
+
+
+def _connections() -> list[Result]:
+    """Clients that are still connected, and whether each one is making a clip now."""
+    if not McpSwitch.enabled:
+        return []
+    working = {j.connection for j in list(queue.jobs.values()) if j.status == "running"}
+    return [
+        client | {"working": client["id"] in working}
+        for client in clients.recent()
+        if mcp_endpoint.is_open(client["id"])
+    ]
 
 
 def _status() -> Result:
@@ -71,7 +84,7 @@ def _status() -> Result:
             "enabled": McpSwitch.enabled,
             "url": MCP_URL,
             "config": _MCP_CONFIG,
-            "clients": clients.recent() if McpSwitch.enabled else [],
+            "clients": _connections(),
         },
     }
 
@@ -151,6 +164,17 @@ def set_mcp(enabled: bool) -> Result:
         McpSwitch.enabled = enabled
         log.info("MCP server %s", f"started at {MCP_URL}" if enabled else "stopped")
     return {"enabled": enabled}
+
+
+@page.tool()
+async def stop_client(id: str) -> Result:
+    """End one client's connection. A clip that it asked for is still finished and saved."""
+    name = next((c["name"] for c in clients.recent() if c["id"] == id), "MCP")
+    if not await mcp_endpoint.disconnect(id):
+        raise ValueError("That client has already disconnected")
+    clients.forget(id)
+    log.info("Stopped the connection of %s", name)
+    return DONE
 
 
 @page.tool()

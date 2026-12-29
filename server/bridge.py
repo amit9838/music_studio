@@ -8,6 +8,7 @@ message from the client to /mcp and each reply back. It loads no model and no he
 import contextlib
 import io
 import json
+import os
 import subprocess
 import sys
 import threading
@@ -27,15 +28,25 @@ START_SECONDS = 60
 # Longer than the 45 seconds a tool waits for a clip, so replies are not cut off.
 TIMEOUT = httpx.Timeout(10, read=120)
 INTERNAL_ERROR = -32603
+STOPPED = (
+    "The user stopped this connection in Music Studio. Reconnect this MCP server to use it again."
+)
 
 
 class Bridge:
     """Forwards JSON-RPC messages, one line each, to a streamable HTTP MCP endpoint."""
 
-    def __init__(self, http: httpx.Client, url: str, write: Callable[[str], None]) -> None:
+    def __init__(
+        self,
+        http: httpx.Client,
+        url: str,
+        write: Callable[[str], None],
+        on_stop: Callable[[], None] = lambda: None,
+    ) -> None:
         self._http = http
         self._url = url
         self._write = write
+        self._on_stop = on_stop  # called when the user ends this connection in the studio
         self._headers = {"Accept": "application/json, text/event-stream"}
 
     def handle(self, line: str) -> None:
@@ -50,9 +61,18 @@ class Bridge:
                 self._remember(reply)
                 self._write(json.dumps(reply))
         except (httpx.HTTPError, ValueError) as exc:
-            log.warning("%s", exc)
+            stopped = self._stopped(exc)
+            text = STOPPED if stopped else _explain(exc)
+            log.warning("%s", text)
             if "id" in message and "method" in message:  # a request, which needs an answer
-                self._write(json.dumps(_error(message["id"], _explain(exc))))
+                self._write(json.dumps(_error(message["id"], text)))
+            if stopped:
+                self._on_stop()
+
+    def _stopped(self, exc: Exception) -> bool:
+        """Whether the studio no longer knows this session, because the user ended it."""
+        status = exc.response.status_code if isinstance(exc, httpx.HTTPStatusError) else None
+        return status == 404 and "Mcp-Session-Id" in self._headers
 
     def close(self) -> None:
         """End the session, so the studio forgets this client at once."""
@@ -177,7 +197,13 @@ def run() -> None:
                 sys.stdout.buffer.write(text.encode() + b"\n")
                 sys.stdout.buffer.flush()
 
-        bridge = Bridge(http, MCP_URL, write)
+        def stop() -> None:
+            log.info("Stopped: the user ended this connection in the studio")
+            # The main thread is blocked reading stdin, so end the process from here. Every
+            # reply has been flushed, and the client sees its server exit, as on a crash.
+            os._exit(0)
+
+        bridge = Bridge(http, MCP_URL, write, on_stop=stop)
         # MCP messages are UTF-8 on every system, whatever the console uses.
         lines = io.TextIOWrapper(sys.stdin.buffer, encoding="utf-8")
         # A clip can take a while, so other requests must not wait behind it.

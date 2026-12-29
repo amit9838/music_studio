@@ -118,6 +118,7 @@ p.lead { max-width: 80ch; margin: -12px 0 20px; }
 .tiles .hint { display: block; line-height: 1.4; }
 .tiles strong { display: flex; gap: 9px; align-items: center; font-size: 1.375rem; line-height: 1.4; }
 .tiles .dot { width: 10px; height: 10px; }
+.tiles .more { display: block; margin-top: 4px; font-size: .8125rem; }
 
 /* Controls */
 button, .button { display: inline-flex; gap: 7px; align-items: center; justify-content: center; font: inherit; font-size: .875rem; padding: 6px 12px; color: var(--ink); background: transparent; border: 1px solid var(--line); border-radius: 8px; cursor: pointer; text-decoration: none; white-space: nowrap; }
@@ -223,9 +224,10 @@ code { font: 13px ui-monospace, Menlo, monospace; }
 .topics h3 .hint { display: block; font-weight: 400; }
 .topics p { margin: 0; }
 .topics .head { align-items: center; }
-.server { display: flex; gap: 16px; align-items: center; justify-content: space-between; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
-.server strong { font-weight: 600; }
-.server .hint { display: block; }
+.client { display: flex; gap: 12px; align-items: center; }
+.client strong { flex: 1; min-width: 0; font-weight: 600; }
+.client + .hint { margin: 12px 0 0; }
+.client + .client { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
 .topics pre { background: var(--bg); }
 .page > .list-title:first-child { margin-top: 0; }
 

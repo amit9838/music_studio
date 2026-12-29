@@ -7,7 +7,7 @@ import pytest
 from conftest import PAGE_HEADERS as HEADERS
 from conftest import ToolFailed, call, wait_for
 
-from server import mcp_server
+from server import clients, mcp_server
 from server.jobs import queue
 from server.model import catalog
 from server.web import page_mcp
@@ -143,3 +143,39 @@ def test_every_model_has_a_guide(client, model_id):
     assert catalog.MODELS[model_id]["name"] in text
     assert not re.search(r"\{\w+\}", text), "a placeholder was not filled in"
     assert ("Drums are a switch" in text) == (model_id == "magenta-small")
+
+
+def open_session(client, name):
+    """Connect to /mcp as an AI client would, and return the session id."""
+    hello = {"jsonrpc": "2.0", "id": 1, "method": "initialize"}
+    hello["params"] = {
+        "protocolVersion": "2025-06-18",
+        "capabilities": {},
+        "clientInfo": {"name": name, "version": "1"},
+    }
+    session = client.post("/mcp", json=hello, headers=HEADERS).headers["mcp-session-id"]
+    headers = HEADERS | {"Mcp-Session-Id": session}
+    client.post(
+        "/mcp", json={"jsonrpc": "2.0", "method": "notifications/initialized"}, headers=headers
+    )
+    client.post("/mcp", json={"jsonrpc": "2.0", "id": 2, "method": "tools/list"}, headers=headers)
+    return session
+
+
+def test_a_client_can_be_stopped(client, ready):
+    session = open_session(client, "some-editor")
+    [shown] = call(client, "studio_status")["mcp"]["clients"]
+    assert shown == {"id": session, "name": "Some Editor", "working": False}
+    token = clients.connection.set(session)
+    job = queue.submit("slow piano", 1)
+    clients.connection.reset(token)
+    wait_for(lambda: job.status == "running")
+    assert call(client, "studio_status")["mcp"]["clients"][0]["working"] is True
+    call(client, "stop_client", id=session)
+    assert call(client, "studio_status")["mcp"]["clients"] == []
+    listed = {"jsonrpc": "2.0", "id": 3, "method": "tools/list"}
+    gone = client.post("/mcp", json=listed, headers=HEADERS | {"Mcp-Session-Id": session})
+    assert gone.status_code == 404  # its next request is refused
+    assert queue.wait(job.id, 5).status == "done"  # its clip is still made
+    with pytest.raises(ToolFailed, match="already disconnected"):
+        call(client, "stop_client", id=session)

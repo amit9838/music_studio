@@ -28,13 +28,16 @@ Result = dict[str, Any]
 class LoggedMCP(FastMCP):
     """Writes every tool call and its outcome to the shared log, and notes who is connected."""
 
-    def _client(self) -> str:
+    def _client(self) -> tuple[str, str | None]:
+        """The client's name and the id of its connection."""
         try:
-            name = clients.name_of(self.get_context().session)
+            context = self.get_context().request_context
         except ValueError:  # called without a client, as the tests do
-            return clients.FALLBACK
-        clients.seen(name)
-        return name
+            return clients.FALLBACK, None
+        name = clients.name_of(context.session)
+        request = context.request  # the HTTP request, or None over stdio
+        session_id = request.headers.get("mcp-session-id") if request is not None else None
+        return name, clients.seen(name, session_id)
 
     async def list_tools(self) -> list[Any]:
         self._client()  # clients ask for the tools as soon as they connect
@@ -42,7 +45,9 @@ class LoggedMCP(FastMCP):
 
     async def call_tool(self, name: str, arguments: dict[str, Any]) -> Any:
         token = source.set("mcp")
-        client_token = clients.current.set(self._client())
+        client, connection = self._client()
+        client_token = clients.current.set(client)
+        connection_token = clients.connection.set(connection)
         started = time.monotonic()
         details = ", ".join(f"{key}={value!r}" for key, value in arguments.items())
         log.info("Tool call: %s(%s)", name, details)
@@ -58,6 +63,7 @@ class LoggedMCP(FastMCP):
             raise
         finally:
             clients.current.reset(client_token)
+            clients.connection.reset(connection_token)
             source.reset(token)
 
 

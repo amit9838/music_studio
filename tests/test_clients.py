@@ -39,7 +39,7 @@ def test_name_comes_from_the_connection(ready):
         info = Implementation(name="some-editor", version="1")
         async with connect(mcp_server.mcp._mcp_server, client_info=info) as client:
             await client.list_tools()
-            assert clients.recent() == ["Some Editor"]
+            assert [c["name"] for c in clients.recent()] == ["Some Editor"]
             await client.call_tool("generate_music", {"prompt": "calm piano", "seconds": 1})
 
     asyncio.run(use())
@@ -55,3 +55,12 @@ def test_a_client_that_left_is_forgotten(monkeypatch):
     clients.seen("Some Editor")
     monkeypatch.setattr(clients, "RECENT_SECONDS", 0)
     assert clients.recent() == []
+
+
+def test_each_connection_is_listed_once():
+    first = clients.seen("Some Editor", "session-1")
+    clients.seen("Some Editor", "session-2")
+    clients.seen("Some Editor", "session-1")
+    assert [c["id"] for c in clients.recent()] == ["session-1", "session-2"]
+    clients.forget(first)
+    assert [c["id"] for c in clients.recent()] == ["session-2"]
