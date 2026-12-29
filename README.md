@@ -19,6 +19,7 @@ connection. An AI assistant that you connect may need its own.
 |---|---|---|---|
 | Minimal tech house | Stable Audio 3 Small Music, from a text prompt | 30 s | [MP3](docs/samples/minimal-tech-house.mp3) |
 | Jingle Bells | FluidSynth, written note by note by an AI assistant | 34 s | [MP3](docs/samples/jingle-bells.mp3), [MIDI](docs/samples/jingle-bells.mid) |
+| Happy Birthday, for orchestra | FluidSynth, written note by note by Claude | 92 s | [MP3](docs/samples/happy-birthday-orchestra.mp3) |
 
 The tech house prompt was "Modern minimal tech house with a tight kick drum, crisp claps, warm
 analog bass and bright synth plucks, confident, clean recording, 120 BPM".
@@ -209,7 +210,8 @@ setup, the tests and how the code is organised.
 Models, FluidSynth and the soundfont are downloaded separately and are not in this repository.
 
 The tech house sample is powered by Stability AI. "Jingle Bells" is by James Lord Pierpont
-(1857) and is in the public domain.
+(1857) and is in the public domain. The tune of "Happy Birthday to You" is credited to Patty and
+Mildred J. Hill (1893) and is in the public domain in the US and the EU.
 
 ## Licence
 
