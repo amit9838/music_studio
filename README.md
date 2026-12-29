@@ -59,14 +59,20 @@ your computer can run each model.
 
 Clone or download this repository, open a terminal in its folder, then run:
 
-    uv sync                    # add --extra magenta for Magenta RealTime 2 and Stable Audio 3
-    .venv/bin/python main.py download
+    uv sync
     .venv/bin/python main.py
 
-Open http://127.0.0.1:8000, describe some music and press Generate.
+Setup downloads no music model. Open http://127.0.0.1:8000/#models, download the one you want
+(475 MB to 1.7 GB) and press Use. Then describe some music and press Generate.
 
-The second line downloads the default model (about 600 MB). You can skip it and choose a model
-on the Models page instead. Interrupted downloads continue where they stopped.
+On an Apple Silicon Mac, run `uv sync --extra magenta` instead if you want Magenta RealTime 2 or
+Stable Audio 3. Keep the option each time, because plain `uv sync` removes their libraries.
+
+Written music needs no music model, but it does need FluidSynth and a 40 MB soundfont. See
+[Written music with FluidSynth](#written-music-with-fluidsynth).
+
+To download the default model from a terminal instead, run `.venv/bin/python main.py download`
+(about 600 MB). Interrupted downloads continue where they stopped.
 
 The page has no login, so keep it on this computer: do not change `host` in `config.toml` to
 an address that others can reach. The page itself is an MCP client: it calls its own tools at
@@ -99,8 +105,8 @@ That file is for macOS and Linux. On Windows, copy the settings from the MCP pag
 **Your client connects to the web app.** Start the web app, then add `http://127.0.0.1:8000/mcp`
 to your client as a streamable HTTP server.
 
-The Stop button on the MCP page refuses all MCP clients until you press Start again, and
-`start_mcp = false` in `config.toml` starts the app that way.
+To refuse all MCP clients, press Stop next to Server on the MCP page. They stay out until you
+press Start again. `start_mcp = false` in `config.toml` starts the app that way.
 
 Tools: `generate_music`, `check_music`, `list_music`, `list_models`, `prompt_guide`,
 `compose_music`, `list_instruments`. Only `generate_music` and `compose_music` change anything;
@@ -145,11 +151,15 @@ web app. If another program uses the port, choose another `port` in `config.toml
 The Overview page shows the live progress of every clip, from the page or from a client. Clips
 from a client are marked "From" and its name, and you can cancel any of them.
 
-The MCP page lists the clients that are connected and used the app in the last 5 minutes, marks
-the one making a clip as Working, and can stop any one of them. A client that `main.py mcp`
-connects then reports that you stopped it and exits; its clip is still finished and saved. A
-client that connects by address may reconnect by itself, so stop the server to keep every
-client out. After a restart of the app or a long idle time, `main.py mcp` connects again by itself.
+The MCP page lists the clients that are connected and used the app in the last 5 minutes, and
+marks the one making a clip as Working. Press Stop next to a client to end its connection:
+
+- A clip that it asked for is still finished and saved.
+- If it connects through `main.py mcp`, its next request is told that you stopped it, and
+  `main.py mcp` exits. Reconnect the server in the client to use it again.
+- If it connects by address, it may reconnect by itself. To keep every client out, stop the server.
+
+After a restart of the app or a long idle time, `main.py mcp` connects again by itself.
 
 The Logs tab of the MCP page shows the latest 1,000 lines of `data/music.log`.
 Clear logs empties it and deletes the older `data/music.old.log`. `[web]` marks work from
@@ -205,9 +215,12 @@ setup, the tests and how the code is organised.
 | Stable Audio 3 Small Music | Stability AI | Weights Stability AI Community License, code MIT |
 | FluidSynth | Peter Hanappe and others | LGPL 2.1 or later |
 | MuseScore General soundfont | S. Christian Collins, from FluidR3 by Frank Wen and FluidR3Mono by Michael Cowgill | MIT |
+| Preact | Jason Miller and others | MIT |
+| htm | Jason Miller and others | Apache 2.0 |
 
 `server/model/stable_audio.py` is adapted from Stability AI's code and includes its licence.
-Models, FluidSynth and the soundfont are downloaded separately and are not in this repository.
+Preact and htm are in `server/web/static/vendor/`, with their licences. Models, FluidSynth and the
+soundfont are downloaded separately and are not in this repository.
 
 The tech house sample is powered by Stability AI. "Jingle Bells" is by James Lord Pierpont
 (1857) and is in the public domain. The tune of "Happy Birthday to You" is credited to Patty and

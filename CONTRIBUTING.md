@@ -63,7 +63,7 @@ Model files, soundfonts, your own `data/`, or music that you do not have the rig
       config.py            reads config.toml
       logs.py              shared log file
       lock.py              a file lock, so only one download runs at a time
-      clients.py           names of the connected MCP clients
+      clients.py           the connected MCP clients
       bridge.py            "main.py mcp": connects a stdio client to the web app
       memory.py            memory use of a process
       library.py           saved tracks (SQLite and WAV files)
