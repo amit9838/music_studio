@@ -23,7 +23,7 @@ generation queue. It is a general MCP server. Do not tie features, labels or doc
     uv run --all-extras ruff check
     uv run --all-extras ruff format
 
-On Linux, leave out `--all-extras`. On Apple Silicon keep it, or uv removes the MLX libraries.
+On Linux and Windows, leave out `--all-extras`. On Apple Silicon keep it, or uv removes the MLX libraries.
 
 - Run all three, and report failures and skipped checks as they are.
 - Add a test for every change in behaviour, including the error case.
@@ -48,8 +48,10 @@ On Linux, leave out `--all-extras`. On Apple Silicon keep it, or uv removes the 
 
 - **Two entry points, one core.** `server/mcp_server.py` and `server/web/` stay thin. Shared
   behaviour belongs in the modules they both use.
-- **Several processes run at once.** Each MCP client can start its own server beside the web
-  app. Shared files need the existing locks, or a write to a draft followed by a rename.
+- **One studio process.** The web app holds the queue and the one model in memory. MCP clients
+  reach it at `/mcp`, directly or through `main.py mcp` (`server/bridge.py`), which must stay
+  free of model code. `main.py download` can still run beside it, so shared files need the
+  existing lock, or a write to a draft followed by a rename.
 - **Never print to stdout in MCP code.** Stdio carries the protocol. Use `log`.
 - **Do not block the event loop.** Run slow work in the queue or with `asyncio.to_thread`, and
   reply before clients time out (`WAIT_SECONDS`).
@@ -69,15 +71,20 @@ On Linux, leave out `--all-extras`. On Apple Silicon keep it, or uv removes the 
 - Validate input where it enters. Raise `ValueError` with a message that says what is wrong and
   how to fix it, because the MCP client's model reads it and tries again.
 - Tool docstrings are the instructions a model sees. Keep them exact, with units and limits.
-- The page is plain JavaScript modules and CSS, with no build step or framework. Build elements
-  with `el()`, never `innerHTML`: prompts are untrusted text. Reuse the colour variables.
+- The page is Preact components written with htm templates, from the pinned files in
+  `server/web/static/vendor/`, with no build step. Put text in templates with `${…}`, which
+  escapes it, and never use `innerHTML` or `dangerouslySetInnerHTML`: prompts are untrusted
+  text. Reuse the colour variables.
+- The page acts only through MCP tools: AI clients' tools in `server/mcp_server.py`, the page's
+  own in `server/web/page_mcp.py`. Keep tools that delete or download off the AI clients' list.
 - Write interface text in plain words and sentence case.
 - Remove code that your change leaves unused, but leave unrelated code alone.
 
 ## Portability
 
-- Support macOS on Apple Silicon and Linux. Put system-specific code behind a check with a
-  fallback, as `server/memory.py` does.
+- Support macOS on Apple Silicon, Linux and Windows. Put system-specific code behind a check with a
+  fallback, as `server/memory.py` and `server/lock.py` do. Windows cannot rename or delete a file
+  that is open.
 - Never commit a personal path, name, email address or token. Use relative paths, and check
   what else reads a path before changing its form.
 - Say "this computer", not "this Mac", unless it is only true of a Mac.

@@ -12,6 +12,7 @@ connection. An AI assistant that you connect may need its own.
 - **Write it:** your AI assistant writes the notes and FluidSynth plays them with sampled instruments,
   for exact tunes and pieces of up to 10 minutes.
 - **Keep it:** the web page and MCP clients share one library, with playback, search and downloads.
+  Press Select on the Library page to delete several tracks together.
 
 ## Samples
 
@@ -19,51 +20,75 @@ connection. An AI assistant that you connect may need its own.
 |---|---|---|---|
 | Minimal tech house | Stable Audio 3 Small Music, from a text prompt | 30 s | [MP3](docs/samples/minimal-tech-house.mp3) |
 | Jingle Bells | FluidSynth, written note by note by an AI assistant | 34 s | [MP3](docs/samples/jingle-bells.mp3), [MIDI](docs/samples/jingle-bells.mid) |
+| Happy Birthday, for orchestra | FluidSynth, written note by note by Claude | 92 s | [MP3](docs/samples/happy-birthday-orchestra.mp3) |
 
 The tech house prompt was "Modern minimal tech house with a tight kick drum, crisp claps, warm
 analog bass and bright synth plucks, confident, clean recording, 120 BPM".
 
 ## Minimum requirements
 
-| | Minimum |
-|---|---|
-| System | macOS 14 on Apple Silicon, or 64-bit Linux with glibc 2.28 (such as Debian 10 or Ubuntu 20.04) |
-| Memory | 8 GB |
-| Disk space | About 500 MB to 1.7 GB for each model |
-| Software | [uv](https://docs.astral.sh/uv/), which also installs Python 3.11 if needed |
+| | macOS | Linux | Windows |
+|---|---|---|---|
+| System | macOS 14 or later | 64-bit, glibc 2.28 or later (such as Ubuntu 20.04) | Windows 10 or later, 64-bit |
+| Processor | Apple Silicon (M1 or later) | Intel, AMD or ARM | Intel or AMD |
+| Memory | 8 GB | 8 GB | 8 GB |
+| Models | All | MusicGen | MusicGen |
+| Tested | Yes, on an M1 with 8 GB | Not yet | Not yet |
 
-- **Tested on:** an Apple M1 Mac with 8 GB of memory. Linux should work but is untested.
-- **Windows:** not supported directly. WSL 2 may work, but is untested.
-- **Intel Macs:** not supported, because ONNX Runtime has no build for them.
-- **Models:** MusicGen runs on any supported system. Magenta RealTime 2 and Stable Audio 3
-  need Apple Silicon.
-- **Optional:** [FluidSynth](https://www.fluidsynth.org) for written music, and any
-  MCP client.
+You also need [uv](https://docs.astral.sh/uv/), which installs Python 3.11 if you do not have it.
+Optional: [FluidSynth](https://www.fluidsynth.org) for written music, and any MCP client.
+
+**Windows** also needs the
+[Microsoft Visual C++ Redistributable](https://learn.microsoft.com/cpp/windows/latest-supported-vc-redist).
+In the commands below, type `.venv\Scripts\python` instead of `.venv/bin/python`.
+
+**Intel Macs and Windows on ARM** are not supported, because some packages have no build for them.
+
+What each model needs, measured once on an Apple M1 with 8 GB while making a 30 second clip:
+
+| Model | Disk space | Peak memory | Time | Runs on |
+|---|---|---|---|---|
+| MusicGen Small 8-bit | 601 MB | 4.0 GB | 80 s | Processor |
+| MusicGen Small 4-bit | 475 MB | Not measured | Not measured | Processor |
+| Magenta RealTime 2 Small | 1.0 GB | 0.9 GB | 36 s | Graphics chip |
+| Stable Audio 3 Small Music | 1.7 GB | 3.0 GB | 9 s | Graphics chip |
+
+Shorter clips need less: MusicGen 8-bit used 2.2 GB for 10 seconds. The Models page says whether
+your computer can run each model.
 
 ## Quick start
 
 Clone or download this repository, open a terminal in its folder, then run:
 
-    uv sync                    # add --extra magenta for Magenta RealTime 2 and Stable Audio 3
-    .venv/bin/python main.py download
+    uv sync
     .venv/bin/python main.py
 
-Open http://127.0.0.1:8000, describe some music and press Generate.
+Setup downloads no music model. Open http://127.0.0.1:8000/#models, download the one you want
+(475 MB to 1.7 GB) and press Use. Then describe some music and press Generate.
 
-The second line downloads the default model (about 600 MB). You can skip it and choose a model
-on the Models page instead. Interrupted downloads continue where they stopped.
+On an Apple Silicon Mac, run `uv sync --extra magenta` instead if you want Magenta RealTime 2 or
+Stable Audio 3. Keep the option each time, because plain `uv sync` removes their libraries.
+
+Written music needs no music model, but it does need FluidSynth and a 40 MB soundfont. See
+[Written music with FluidSynth](#written-music-with-fluidsynth).
+
+To download the default model from a terminal instead, run `.venv/bin/python main.py download`
+(about 600 MB). Interrupted downloads continue where they stopped.
 
 The page has no login, so keep it on this computer: do not change `host` in `config.toml` to
-an address that others can reach. The JSON API is documented at http://127.0.0.1:8000/docs.
+an address that others can reach. The page itself is an MCP client: it calls its own tools at
+`/mcp/studio`, which only this page may use.
 
 ## Connect an MCP client
 
 Music Studio is a standard [MCP](https://modelcontextprotocol.io) server, so it works with any
-client that supports MCP tools, such as AI assistants and code editors. There are two ways to
-connect. You only need one.
+client that supports MCP tools, such as AI assistants and code editors. The web app serves the
+tools, and every client shares its library, its queue and the one model in memory. There are two
+ways to connect. You only need one.
 
 **Your client starts it.** Add this to the client's MCP settings, with the full path to this
-folder. The web app does not need to run. The MCP page shows it with your paths filled in:
+folder. If the web app is not running, it starts in the background and keeps running after the
+client closes. The MCP page shows these settings with your paths filled in:
 
     {
       "mcpServers": {
@@ -76,13 +101,18 @@ folder. The web app does not need to run. The MCP page shows it with your paths 
 
 Some clients use another name for `mcpServers`, so check your client's documentation. Clients
 that read a project's `.mcp.json`, such as Claude Code, find the server when opened in this folder.
+That file is for macOS and Linux. On Windows, copy the settings from the MCP page instead.
 
-**The web app hosts it.** Press Start on the MCP page, then add `http://127.0.0.1:8000/mcp` to
-your client as a streamable HTTP server. All clients and the web page then share one loaded
-model, which uses less memory. Set `start_mcp = true` in `config.toml` to start it with the app.
+**Your client connects to the web app.** Start the web app, then add `http://127.0.0.1:8000/mcp`
+to your client as a streamable HTTP server.
+
+To refuse all MCP clients, press Stop next to Server on the MCP page. They stay out until you
+press Start again. `start_mcp = false` in `config.toml` starts the app that way.
 
 Tools: `generate_music`, `check_music`, `list_music`, `list_models`, `prompt_guide`,
-`compose_music`, `list_instruments`.
+`compose_music`, `list_instruments`. Only `generate_music` and `compose_music` change anything;
+the others are marked read-only. `generate_music` reports its progress to clients that ask for
+it. A clip that takes longer than 45 seconds returns an id to pass to `check_music`.
 
 Clients use the model you chose, unless you ask for another, such as "make a trap beat with
 Magenta". That applies to one clip (the `model` setting of `generate_music`) and does not
@@ -98,6 +128,7 @@ whether it is ready:
 
     brew install fluid-synth          # macOS
     sudo apt install fluidsynth       # Debian or Ubuntu
+    choco install fluidsynth          # Windows, with Chocolatey
     .venv/bin/python main.py download soundfont
 
 The sounds are MuseScore General (MIT licence). That covers the sounds, not the tune:
@@ -107,32 +138,42 @@ a piece based on someone else's song still needs their permission.
 
     .venv/bin/python main.py mcp
 
-It prints nothing and waits, because it talks to an MCP client over stdin and stdout.
-Press Ctrl+C to stop it. To call the tools by hand, use the MCP Inspector (needs Node):
+It starts the web app if needed, then prints nothing and waits, because it passes messages
+between an MCP client on stdin and stdout and the web app at `/mcp`. Press Ctrl+C to stop it; the
+web app keeps running. To call the tools by hand, use the MCP Inspector (needs Node):
 
     npx @modelcontextprotocol/inspector .venv/bin/python main.py mcp
 
-Each server started this way loads its own copy of the model when it makes a clip.
-Clips are still made one at a time across all servers and the web app. MCP over HTTP
-(`/mcp`) is only available from the web app.
+If the web app is from another version of this folder, it refuses and asks you to restart the
+web app. If another program uses the port, choose another `port` in `config.toml`.
 
 ### Progress and logs
 
-The Overview page shows the live progress of clips made by any server on this computer that
-uses this folder. Those marked "From an MCP client" run in another process, so they cannot be
-cancelled from the page. The memory and CPU figures include servers that clients started.
+The Overview page shows the live progress of every clip, from the page or from a client. Clips
+from a client are marked "From" and its name, and you can cancel any of them.
 
-The Logs page shows the latest 1,000 lines of `data/music.log`, which all servers share.
+The MCP page lists the clients that are connected and used the app in the last 5 minutes, and
+marks the one making a clip as Working. Press Stop next to a client to end its connection:
+
+- A clip that it asked for is still finished and saved.
+- If it connects through `main.py mcp`, its next request is told that you stopped it, and
+  `main.py mcp` exits. Reconnect the server in the client to use it again.
+- If it connects by address, it may reconnect by itself. To keep every client out, stop the server.
+
+After a restart of the app or a long idle time, `main.py mcp` connects again by itself.
+
+The Logs tab of the MCP page shows the latest 1,000 lines of `data/music.log`.
 Clear logs empties it and deletes the older `data/music.old.log`. `[web]` marks work from
-the web UI and `[mcp]` marks work from an MCP client. Each tool call is logged with its
-settings, including the prompt, and with its duration or error. After about 1 MB, the
-next server to start moves the log to `data/music.old.log` and begins a new one.
+the web UI, `[mcp]` marks work from an MCP client and `[bridge]` marks `main.py mcp`. Each tool
+call is logged with its settings, including the prompt, and with its duration or error. After
+about 1 MB, the next process to start moves the log to `data/music.old.log` and begins a new one.
 
 ## Models
 
-Use the Models page to download, mount, unmount or delete models. Only one model is
-mounted (in memory) at a time. The sidebar shows it and lets you switch. Your choice
-also applies to MCP clients. Making a clip mounts the model if needed, and it is unmounted
+Use the Models page to download, use, stop or delete models. Open a row to see the model's
+licence, its requirements and a prompt guide that you can copy. Only one model is in memory
+at a time. The sidebar shows it and lets you switch. Your choice also applies to MCP clients.
+Making a clip starts the model if needed, and it is stopped
 after 5 minutes without use (`idle_unload_seconds` in `config.toml`). To download from a terminal:
 
     .venv/bin/python main.py download magenta-small
@@ -175,12 +216,16 @@ setup, the tests and how the code is organised.
 | Stable Audio 3 Small Music | Stability AI | Weights Stability AI Community License, code MIT |
 | FluidSynth | Peter Hanappe and others | LGPL 2.1 or later |
 | MuseScore General soundfont | S. Christian Collins, from FluidR3 by Frank Wen and FluidR3Mono by Michael Cowgill | MIT |
+| Preact | Jason Miller and others | MIT |
+| htm | Jason Miller and others | Apache 2.0 |
 
 `server/model/stable_audio.py` is adapted from Stability AI's code and includes its licence.
-Models, FluidSynth and the soundfont are downloaded separately and are not in this repository.
+Preact and htm are in `server/web/static/vendor/`, with their licences. Models, FluidSynth and the
+soundfont are downloaded separately and are not in this repository.
 
 The tech house sample is powered by Stability AI. "Jingle Bells" is by James Lord Pierpont
-(1857) and is in the public domain.
+(1857) and is in the public domain. The tune of "Happy Birthday to You" is credited to Patty and
+Mildred J. Hill (1893) and is in the public domain in the US and the EU.
 
 ## Licence
 

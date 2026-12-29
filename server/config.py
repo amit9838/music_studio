@@ -1,12 +1,16 @@
 """Settings from config.toml, and the folders the app uses."""
 
 import os
+import sys
 import tomllib
 from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict, Field
 
 ROOT = Path(__file__).resolve().parent.parent
+# How to start Python from this folder, for the commands that messages suggest.
+PYTHON = r".venv\Scripts\python" if sys.platform == "win32" else ".venv/bin/python"
+VERSION: str = tomllib.loads((ROOT / "pyproject.toml").read_text("utf-8"))["project"]["version"]
 
 
 class _Section(BaseModel):
@@ -16,7 +20,7 @@ class _Section(BaseModel):
 class WebConfig(_Section):
     host: str = "127.0.0.1"
     port: int = Field(8000, ge=1, le=65535)
-    start_mcp: bool = False
+    start_mcp: bool = True
 
     @property
     def url(self) -> str:
@@ -46,7 +50,7 @@ class Config(_Section):
 def _load() -> Config:
     # Tests point this variable at a temporary config file.
     file = Path(os.environ.get("MUSIC_STUDIO_CONFIG", ROOT / "config.toml"))
-    return Config.model_validate(tomllib.loads(file.read_text()))
+    return Config.model_validate(tomllib.loads(file.read_text("utf-8")))
 
 
 CONFIG = _load()

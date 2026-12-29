@@ -5,6 +5,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 import soundfile as sf
+from conftest import call
 from mcp.server.fastmcp.exceptions import ToolError
 
 from server import library, mcp_server, synth
@@ -75,15 +76,15 @@ def test_compose_saves_and_deletes_a_track(player, client):
     track = json.loads(blocks[0].text)
     assert (track["status"], track["model"], track["seconds"]) == ("done", "fluidsynth", 1)
     assert Path(track["midi_path"]).read_bytes()[:4] == b"MThd"
-    listed = client.get("/api/tracks").json()[0]
+    listed = call(client, "studio_status")["tracks"][0]
     files = [Path(track["path"]), Path(track["midi_path"])]
     assert (listed["id"], listed["bytes"]) == (track["id"], sum(f.stat().st_size for f in files))
-    assert client.get(f"/api/tracks/{track['id']}/audio").status_code == 200
-    assert client.get("/api/status").json()["synth"]["pieces"] == 1
-    notes = client.get(f"/api/tracks/{track['id']}/midi")
+    assert client.get(f"/tracks/{track['id']}/audio").status_code == 200
+    assert call(client, "studio_status")["synth"]["pieces"] == 1
+    notes = client.get(f"/tracks/{track['id']}/midi")
     assert (notes.status_code, notes.content[:4]) == (200, b"MThd")
     library.delete_track(track["id"])
-    assert client.get(f"/api/tracks/{track['id']}/midi").status_code == 404
+    assert client.get(f"/tracks/{track['id']}/midi").status_code == 404
     assert not list(AUDIO_DIR.glob("little-tune*"))
 
 
@@ -113,7 +114,7 @@ def test_failed_render_leaves_nothing(player, monkeypatch):
 def test_missing_soundfont_is_explained(monkeypatch, client):
     monkeypatch.setattr(synth.shutil, "which", lambda _: "/bin/fluidsynth")
     assert "download soundfont" in mcp_server.list_instruments()["problem"]
-    status = client.get("/api/status").json()["synth"]
+    status = call(client, "studio_status")["synth"]
     assert (status["ready"], status["pieces"]) == (False, 0)
     assert "download soundfont" in status["problem"]
     arguments = {"title": "x", "parts": [{"instrument": "piano", "notes": "C4:1"}]}

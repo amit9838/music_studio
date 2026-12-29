@@ -17,7 +17,7 @@ def prompt_guide(model_id: str | None = None) -> str:
         "max_seconds": f"{GEN.max_seconds:g}",
         "default_seconds": f"{GEN.default_seconds:g}",
     }
-    text = (ROOT / "prompt_guides" / f"{catalog.MODELS[model_id]['engine']}.md").read_text()
+    text = (ROOT / "prompt_guides" / f"{catalog.MODELS[model_id]['engine']}.md").read_text("utf-8")
     for key, value in values.items():
         text = text.replace("{" + key + "}", str(value))
     return text

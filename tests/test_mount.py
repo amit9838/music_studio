@@ -1,7 +1,7 @@
 import threading
 
 import pytest
-from conftest import FakeModel, install, wait_for
+from conftest import FakeModel, ToolFailed, call, install, wait_for
 
 from server.jobs import queue
 from server.model import engine
@@ -43,15 +43,16 @@ def is_at(state, model):
 
 
 def choose(client, model_id):
-    return client.put("/api/models/active", json={"id": model_id})
+    return call(client, "choose_model", id=model_id)
 
 
 def test_switching_shows_each_step(client, gated):
     gates, events = gated
-    assert client.get("/api/models").json()["mount"]["state"] == "unmounted"
+    assert call(client, "studio_status")["models"]["mount"]["state"] == "unmounted"
     choose(client, "small-8bit")
     wait_for(is_at("mounting", "small-8bit"))
-    assert client.delete("/api/models/small-8bit").status_code == 409
+    with pytest.raises(ToolFailed, match="starting"):
+        call(client, "delete_model", id="small-8bit")
     gates["load"].set()
     wait_for(is_at("mounted", "small-8bit"))
     choose(client, "small-4bit")
@@ -77,11 +78,12 @@ def test_last_choice_wins(client, gated):
 def test_switch_waits_for_the_clip(client, ready):
     install("small-4bit")
     job = queue.submit("slow song", 1)
-    wait_for(lambda: job["status"] == "running")
+    wait_for(lambda: job.status == "running")
     choose(client, "small-4bit")
-    assert client.post("/api/models/unmount").status_code == 409
-    assert queue.wait(job["id"], 5)["status"] == "done"
-    assert job["model"] == "small-8bit"
+    with pytest.raises(ToolFailed, match="A clip is being made"):
+        call(client, "stop_model")
+    assert queue.wait(job.id, 5).status == "done"
+    assert job.model == "small-8bit"
     wait_for(is_at("mounted", "small-4bit"))
 
 
@@ -92,7 +94,7 @@ def test_failed_mount_is_reported(client, ready, monkeypatch):
     monkeypatch.setattr(engine, "load", broken)
     choose(client, "small-8bit")
     wait_for(lambda: queue.mount_state()["error"])
-    mount = client.get("/api/models").json()["mount"]
+    mount = call(client, "studio_status")["models"]["mount"]
     assert mount == {
         "state": "unmounted",
         "model": None,

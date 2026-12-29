@@ -5,9 +5,11 @@ import tempfile
 import time
 from pathlib import Path
 
-_TEMP = tempfile.TemporaryDirectory()
+# Windows cannot delete files that are still open, such as the log, when the tests end.
+_TEMP = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+_folder = Path(_TEMP.name).as_posix()  # a backslash would be an escape in TOML
 _config = Path(_TEMP.name) / "config.toml"
-_config.write_text(f'[paths]\nmodels = "{_TEMP.name}/models"\ndata = "{_TEMP.name}/data"\n')
+_config.write_text(f'[paths]\nmodels = "{_folder}/models"\ndata = "{_folder}/data"\n')
 os.environ["MUSIC_STUDIO_CONFIG"] = str(_config)
 
 import numpy as np  # noqa: E402
@@ -61,8 +63,8 @@ def clean(monkeypatch):
     monkeypatch.setattr(engine, "load", lambda model_id: FakeModel())
     yield
     for job in list(queue.jobs.values()):
-        queue.cancel(job["id"])
-        queue.wait(job["id"], 5)
+        queue.cancel(job.id)
+        queue.wait(job.id, 5)
     queue.jobs.clear()
     queue.unmount()
     wait_for(lambda: queue.mount_state()["state"] == "unmounted")
@@ -72,7 +74,7 @@ def clean(monkeypatch):
         if file.is_file():
             file.unlink()
     (DATA_DIR / "active_model").unlink(missing_ok=True)
-    McpSwitch.enabled = False
+    McpSwitch.enabled = True
 
 
 @pytest.fixture
@@ -84,3 +86,25 @@ def ready():
 def client():
     with TestClient(app, base_url="http://127.0.0.1:8000") as test_client:
         yield test_client
+
+
+PAGE_HEADERS = {
+    "Accept": "application/json, text/event-stream",
+    "MCP-Protocol-Version": "2025-06-18",
+}
+
+
+class ToolFailed(Exception):
+    """A page tool answered with an error."""
+
+
+def call(client, name, headers=None, **arguments):
+    """Call a tool of the page's endpoint over HTTP, the way the page's mcp.js does."""
+    message = {"jsonrpc": "2.0", "id": 1, "method": "tools/call"}
+    message["params"] = {"name": name, "arguments": arguments}
+    reply = client.post("/mcp/studio", json=message, headers=PAGE_HEADERS | (headers or {}))
+    assert reply.status_code == 200, reply.text
+    result = reply.json()["result"]
+    if result["isError"]:
+        raise ToolFailed(result["content"][0]["text"])
+    return result["structuredContent"]

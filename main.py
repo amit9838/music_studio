@@ -7,7 +7,9 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Make music on this computer with open models.")
     commands = parser.add_subparsers(dest="command", metavar="command")
     commands.add_parser("web", help="start the web app (default)")
-    commands.add_parser("mcp", help="start the MCP server; your MCP client runs this")
+    commands.add_parser(
+        "mcp", help="connect an MCP client over stdio; starts the web app if needed"
+    )
     download = commands.add_parser("download", help="download a music model or the soundfont")
     download.add_argument(
         "model", nargs="?", help='model id, or "soundfont"; default: the model in use'
@@ -16,7 +18,7 @@ def main() -> None:
 
     # Imported here so that each command loads only what it needs.
     if args.command == "mcp":
-        from server.mcp_server import run
+        from server.bridge import run
 
         run()
     elif args.command == "download" and args.model == "soundfont":

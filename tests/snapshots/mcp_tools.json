@@ -1,0 +1,170 @@
+{
+  "check_music": {
+    "properties": {
+      "id": {
+        "title": "Id",
+        "type": "string"
+      }
+    },
+    "required": [
+      "id"
+    ],
+    "title": "check_musicArguments",
+    "type": "object"
+  },
+  "compose_music": {
+    "$defs": {
+      "Part": {
+        "additionalProperties": false,
+        "description": "One instrument and the notes it plays, from the start of the piece.",
+        "properties": {
+          "instrument": {
+            "description": "A name from list_instruments",
+            "title": "Instrument",
+            "type": "string"
+          },
+          "notes": {
+            "description": "Such as 'C4:1 E4+G4:0.5 r:2 | A4:4!'",
+            "title": "Notes",
+            "type": "string"
+          },
+          "pan": {
+            "default": 64,
+            "description": "0 is left, 64 is centre, 127 is right",
+            "maximum": 127,
+            "minimum": 0,
+            "title": "Pan",
+            "type": "integer"
+          },
+          "velocity": {
+            "default": 85,
+            "description": "How hard the notes are played",
+            "maximum": 127,
+            "minimum": 1,
+            "title": "Velocity",
+            "type": "integer"
+          },
+          "volume": {
+            "default": 90,
+            "maximum": 127,
+            "minimum": 0,
+            "title": "Volume",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "instrument",
+          "notes"
+        ],
+        "title": "Part",
+        "type": "object"
+      }
+    },
+    "properties": {
+      "parts": {
+        "items": {
+          "$ref": "#/$defs/Part"
+        },
+        "title": "Parts",
+        "type": "array"
+      },
+      "tempo": {
+        "default": 120,
+        "title": "Tempo",
+        "type": "number"
+      },
+      "title": {
+        "title": "Title",
+        "type": "string"
+      }
+    },
+    "required": [
+      "title",
+      "parts"
+    ],
+    "title": "compose_musicArguments",
+    "type": "object"
+  },
+  "generate_music": {
+    "properties": {
+      "model": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Model"
+      },
+      "prompt": {
+        "title": "Prompt",
+        "type": "string"
+      },
+      "seconds": {
+        "anyOf": [
+          {
+            "type": "number"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Seconds"
+      },
+      "seed": {
+        "anyOf": [
+          {
+            "type": "integer"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Seed"
+      }
+    },
+    "required": [
+      "prompt"
+    ],
+    "title": "generate_musicArguments",
+    "type": "object"
+  },
+  "list_instruments": {
+    "properties": {},
+    "title": "list_instrumentsArguments",
+    "type": "object"
+  },
+  "list_models": {
+    "properties": {},
+    "title": "list_modelsArguments",
+    "type": "object"
+  },
+  "list_music": {
+    "properties": {},
+    "title": "list_musicArguments",
+    "type": "object"
+  },
+  "prompt_guide": {
+    "properties": {
+      "model": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Model"
+      }
+    },
+    "title": "prompt_guideArguments",
+    "type": "object"
+  }
+}

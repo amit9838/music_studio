@@ -1,8 +1,10 @@
 """One log file shared by the web app and the MCP server."""
 
+import contextlib
 import logging
 import logging.handlers
 import os
+import sys
 from contextvars import ContextVar
 
 from .config import DATA_DIR
@@ -22,9 +24,13 @@ def setup_logging(process: str) -> None:
         return True
 
     if LOG_FILE.exists() and LOG_FILE.stat().st_size > 1_000_000:
-        LOG_FILE.replace(LOG_FILE.with_suffix(".old.log"))
-    # Follows the file when the other process starts a new one.
-    handler = logging.handlers.WatchedFileHandler(LOG_FILE, encoding="utf-8")
+        # Windows refuses while another process has the file open. Then keep using it.
+        with contextlib.suppress(PermissionError):
+            LOG_FILE.replace(LOG_FILE.with_suffix(".old.log"))
+    # Follows the file when the other process starts a new one, which Windows does not allow.
+    windows = sys.platform == "win32"
+    kind = logging.FileHandler if windows else logging.handlers.WatchedFileHandler
+    handler = kind(LOG_FILE, encoding="utf-8")
     handler.addFilter(add_source)
     handler.setFormatter(
         logging.Formatter("%(asctime)s [%(source)s] %(levelname)s %(message)s", "%Y-%m-%d %H:%M:%S")

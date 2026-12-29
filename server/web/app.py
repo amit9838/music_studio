@@ -13,10 +13,11 @@ from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from ..config import WEB
+from ..bridge import APP
+from ..config import VERSION, WEB
 from ..logs import log, setup_logging
 from ..mcp_server import mcp
-from . import mcp_endpoint, models, routes, system
+from . import files, mcp_endpoint, page_mcp
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 
@@ -32,19 +33,26 @@ class FreshStaticFiles(StaticFiles):
 
 @asynccontextmanager
 async def lifespan(_: FastAPI) -> AsyncIterator[None]:
-    async with mcp.session_manager.run():
+    async with mcp.session_manager.run(), page_mcp.page.session_manager.run():
         yield
 
 
 def create_app() -> FastAPI:
-    app = FastAPI(title="Music Studio", lifespan=lifespan)
-    for module in (routes, models, system):
-        app.include_router(module.router)
-    app.router.routes.extend(mcp_endpoint.routes)
+    # The page and clients use MCP, so there is no JSON API to document.
+    app = FastAPI(
+        title="Music Studio", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None
+    )
+    app.include_router(files.router)
+    app.router.routes.extend(mcp_endpoint.routes + page_mcp.routes)
     app.mount("/static", FreshStaticFiles(directory=STATIC_DIR), name="static")
     app.add_middleware(mcp_endpoint.McpSwitch)
     # Stops other websites from reaching this server through DNS tricks.
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1", WEB.host])
+
+    @app.get("/health", include_in_schema=False)
+    def health() -> dict:
+        """Tells "main.py mcp" that this is the studio, and which version."""
+        return {"app": APP, "version": VERSION}
 
     @app.get("/", include_in_schema=False)
     def index() -> FileResponse:

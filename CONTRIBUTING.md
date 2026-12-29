@@ -9,7 +9,7 @@ Check the [minimum requirements](README.md#minimum-requirements). On an Apple Si
 
     uv sync --all-extras
 
-On Linux, use `uv sync`. The tests that need the Apple Silicon libraries are skipped.
+On Linux and Windows, use `uv sync`. The tests that need the Apple Silicon libraries are skipped.
 
 ## Check your change
 
@@ -17,7 +17,7 @@ On Linux, use `uv sync`. The tests that need the Apple Silicon libraries are ski
     uv run --all-extras ruff check
     uv run --all-extras ruff format
 
-Leave out `--all-extras` on Linux. On Apple Silicon keep it, because plain `uv sync`
+Leave out `--all-extras` on Linux and Windows. On Apple Silicon keep it, because plain `uv sync`
 and `uv run` remove the Magenta and Stable Audio libraries.
 
 Tests use a temporary folder and fake models, so they need no downloads and never touch your
@@ -29,11 +29,16 @@ To try a change without using your own library, copy `config.toml`, change its `
 
     MUSIC_STUDIO_CONFIG=/path/to/copy.toml .venv/bin/python main.py
 
+In PowerShell, run `$env:MUSIC_STUDIO_CONFIG = "C:\path\to\copy.toml"` first, then
+`.venv\Scripts\python main.py`.
+
+GitHub runs the checks on macOS, Linux and Windows for every push and pull request.
+
 ## Report a bug
 
 Say what you did, what you expected and what happened. Include your system and its version,
-your processor and the model. Useful lines from the Logs page help too, but they contain your prompts, so
-remove anything private.
+your processor and the model. Useful lines from the Logs tab of the MCP page help too, but they
+contain your prompts, so remove anything private.
 
 ## Add a model
 
@@ -50,17 +55,20 @@ Model files, soundfonts, your own `data/`, or music that you do not have the rig
 
 ## Project layout
 
-    main.py                starts the web app, MCP server or a download
+    main.py                starts the web app, the stdio bridge or a download
     pyproject.toml         packages and tool settings (exact versions in uv.lock)
     config.toml            port, folders and generation defaults
     prompt_guides/         text to give other AI models so they can write prompts, per kind of model
     server/
       config.py            reads config.toml
       logs.py              shared log file
-      progress.py          shows clips made by MCP clients' own servers
+      lock.py              a file lock, so only one download runs at a time
+      clients.py           the connected MCP clients
+      bridge.py            "main.py mcp": connects a stdio client to the web app
       memory.py            memory use of a process
       library.py           saved tracks (SQLite and WAV files)
       jobs.py              generation queue
+      studio.py            model actions shared by the page and MCP
       synth.py             plays written music with FluidSynth
       mcp_server.py        MCP tools
       prompts.py           fills in the prompt guide
@@ -73,11 +81,14 @@ Model files, soundfonts, your own `data/`, or music that you do not have the rig
         download.py        fetches and checks the model files
       web/
         app.py             builds the FastAPI app
-        models.py          model management API
-        routes.py          jobs and tracks API
-        system.py          dashboard API
-        mcp_endpoint.py    MCP over HTTP, with its on/off switch
-        static/            the web page (HTML, CSS and JavaScript)
+        mcp_endpoint.py    the AI clients' MCP endpoint (/mcp), with its on/off switch
+        page_mcp.py        the page's own MCP tools (/mcp/studio)
+        files.py           the audio and MIDI files of tracks
+        static/
+          app.js           starts the page and chooses the page to show
+          lib/             the page's store, MCP client, player, charts and controls
+          pages/           one Preact component per page, and the sidebar
+          vendor/          Preact and htm, pinned (see its README.md)
     tests/                 automated tests
     docs/                  screenshot and sample tracks
 

@@ -1,11 +1,15 @@
 // A small icon set drawn on a 24 by 24 grid.
+import {html} from './html.js';
+
 const PATHS = {
   overview: 'M4 4h7v9H4zM13 4h7v5h-7zM13 12h7v8h-7zM4 16h7v4H4z',
   library: 'M9 18V5l11-2v13M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM20 16a3 3 0 1 1-6 0 3 3 0 0 1 6 0z',
   models: 'm12 3 9 5-9 5-9-5zM3 12.5l9 5 9-5M3 17l9 5 9-5',
   plug: 'M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4',
-  logs: 'M4 5h16v14H4zM7.5 9.5 10 12l-2.5 2.5M12.5 15H16',
-  guide: 'M12 6.5C10 5 7 4.5 3 4.5v14c4 0 7 .5 9 2 2-1.5 5-2 9-2v-14c-4 0-7 .5-9 2zM12 6.5v14',
+  more: 'M5 12h.01M12 12h.01M19 12h.01',
+  down: 'm6 9 6 6 6-6',
+  lock: 'M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3',
+  help: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM9.5 9.5a2.5 2.5 0 1 1 3.6 2.2c-.7.4-1.1.9-1.1 1.8M12 16.5h.01',
   wave: 'M3 10v4M7.5 6v12M12 3v18M16.5 7v10M21 10v4',
   drum: 'M3 10c0-2.2 4-4 9-4s9 1.8 9 4-4 4-9 4-9-1.8-9-4zM3 10v6c0 2.2 4 4 9 4s9-1.8 9-4v-6M9 13.7v6M15 13.7v6M14 6l6-4',
   play: 'M8 5v14l11-7z',
@@ -16,7 +20,6 @@ const PATHS = {
   close: 'M6 6l12 12M18 6 6 18',
   copy: 'M9 9h11v11H9zM5 15H4V4h11v1',
   check: 'm5 12.5 4.5 4.5L19 7',
-  mount: 'M12 3v9M6.5 7a8 8 0 1 0 11 0',
   eject: 'M12 5l7 8H5zM5 18h14',
   stop: 'M7 7h10v10H7z',
   auto: 'M3 5h18v11H3zM9 20h6M12 16v4',
@@ -27,30 +30,16 @@ const PATHS = {
 };
 const FILLED = new Set(['play', 'stop']);
 
-export function icon(name) {
-  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-  svg.setAttribute('viewBox', '0 0 24 24');
-  svg.setAttribute('aria-hidden', 'true');
-  svg.setAttribute('class', 'icon' + (FILLED.has(name) ? ' filled' : ''));
-  const path = document.createElementNS(svg.namespaceURI, 'path');
-  path.setAttribute('d', PATHS[name]);
-  svg.append(path);
-  return svg;
-}
-
-/** Replace what a button or link shows with an icon and text. */
-export const label = (node, name, text) => node.replaceChildren(icon(name), text);
+export const Icon = ({name}) => html`
+  <svg viewBox="0 0 24 24" aria-hidden="true" class=${'icon' + (FILLED.has(name) ? ' filled' : '')}><path d=${PATHS[name]} /></svg>`;
 
 /** An icon on a softly coloured square. */
-function chip(name, hue) {
-  const node = document.createElement('span');
-  node.className = `chip ${hue}`;
-  node.append(icon(name));
-  return node;
-}
+export const Chip = ({name, hue}) => html`<span class=${`chip ${hue}`}><${Icon} name=${name} /></span>`;
 
 /** The icon and colour that stand for a kind of model. */
-export const modelChip = id => id.startsWith('magenta') ? chip('drum', 'pink') : id.startsWith('stable') ? chip('sparkle', 'violet') : id === 'fluidsynth' ? chip('library', 'pink') : chip('wave', 'violet');
-
-/** Add the icons named in the page's HTML. */
-for (const node of document.querySelectorAll('[data-icon]')) node.prepend(icon(node.dataset.icon));
+export function ModelChip({id}) {
+  if (id.startsWith('magenta')) return html`<${Chip} name="drum" hue="pink" />`;
+  if (id.startsWith('stable')) return html`<${Chip} name="sparkle" hue="violet" />`;
+  if (id === 'fluidsynth') return html`<${Chip} name="library" hue="pink" />`;
+  return html`<${Chip} name="wave" hue="violet" />`;
+}

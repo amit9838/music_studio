@@ -1,14 +1,13 @@
 """Download and delete model files. Used by "main.py download" and the web UI."""
 
-import fcntl
 import hashlib
-import shutil
 import threading
 import time
 
 import httpx
 
 from ..config import MODELS_DIR
+from ..lock import FileLock
 from ..logs import log
 from . import catalog
 
@@ -29,14 +28,11 @@ def download(model_id: str) -> None:
     """Fetch missing files, continuing any partial ones. Raises if something goes wrong."""
     catalog.folder(model_id).mkdir(parents=True, exist_ok=True)
     files = catalog.files(model_id)
-    with open(MODELS_DIR / ".download.lock", "w") as lock:
-        try:
-            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError:
-            raise RuntimeError("Another download is already running") from None
-        needed = catalog.total_bytes(model_id) - catalog.downloaded_bytes(model_id)
-        if shutil.disk_usage(MODELS_DIR).free < needed + 200_000_000:
-            raise RuntimeError(f"Not enough disk space: {needed / 1e6:.0f} MB is needed")
+    with FileLock(MODELS_DIR / ".download.lock") as lock:
+        if not lock.acquire():
+            raise RuntimeError("Another download is already running")
+        if reason := catalog.lacks_space(model_id):
+            raise RuntimeError(reason)
         with httpx.Client(follow_redirects=True, timeout=30) as client:
             for path, (size, sha256) in files.items():
                 if not catalog.has(model_id, path):
@@ -74,6 +70,8 @@ def _fetch(client: httpx.Client, model_id: str, path: str, size: int, expected: 
 def start(model_id: str) -> None:
     """Download in the background. Does nothing if this model is already here or on its way."""
     catalog.check(model_id)
+    if reason := catalog.unsuitable(model_id):
+        raise ValueError(reason)
     with _lock:
         if _state["downloading"] == model_id or catalog.installed(model_id):
             return
@@ -121,6 +119,8 @@ def run(model_id: str | None = None) -> None:
         catalog.check(model_id)
     except ValueError as exc:
         raise SystemExit(str(exc)) from None
+    if reason := catalog.unsuitable(model_id):
+        raise SystemExit(reason)
     model = catalog.MODELS[model_id]
     name = model["name"]
     if catalog.installed(model_id):
