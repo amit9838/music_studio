@@ -8,6 +8,7 @@ from conftest import PAGE_HEADERS as HEADERS
 from conftest import ToolFailed, call, wait_for
 
 from server import clients, mcp_server
+from server.bridge import STOPPED_HEADER
 from server.jobs import queue
 from server.model import catalog
 from server.web import page_mcp
@@ -176,6 +177,7 @@ def test_a_client_can_be_stopped(client, ready):
     listed = {"jsonrpc": "2.0", "id": 3, "method": "tools/list"}
     gone = client.post("/mcp", json=listed, headers=HEADERS | {"Mcp-Session-Id": session})
     assert gone.status_code == 404  # its next request is refused
+    assert STOPPED_HEADER in gone.headers  # and told that the user did it
     assert queue.wait(job.id, 5).status == "done"  # its clip is still made
     with pytest.raises(ToolFailed, match="already disconnected"):
         call(client, "stop_client", id=session)

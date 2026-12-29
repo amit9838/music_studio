@@ -1,4 +1,5 @@
 import json
+from concurrent.futures import ThreadPoolExecutor
 
 import httpx
 import pytest
@@ -6,6 +7,7 @@ from conftest import call
 
 from server import bridge, clients
 from server.config import VERSION
+from server.mcp_server import mcp
 from server.web.mcp_endpoint import McpSwitch
 
 INIT = {
@@ -135,3 +137,61 @@ def test_a_connection_the_user_stopped_ends_the_bridge(talk, client):
     [reply] = talk({"jsonrpc": "2.0", "id": 3, "method": "tools/list"})
     assert reply["error"]["message"] == bridge.STOPPED
     assert talk.stops == [True]
+
+
+LIST = {"jsonrpc": "2.0", "id": 9, "method": "tools/list"}
+
+
+def expire_sessions():
+    """Forget every session, as a restart or a long idle time does."""
+    mcp.session_manager._server_instances.clear()
+
+
+def test_an_expired_session_is_opened_again(talk):
+    connect(talk)
+    expire_sessions()
+    [reply] = talk(LIST)  # only the answer to this request, not to the new handshake
+    assert reply["id"] == 9
+    assert reply["result"]["tools"]
+    assert talk.stops == []
+
+
+def test_a_failed_reconnection_is_explained(talk):
+    connect(talk)
+    expire_sessions()
+    McpSwitch.enabled = False
+    [reply] = talk(LIST)
+    assert "The MCP server is stopped" in reply["error"]["message"]
+    assert talk.stops == []
+    McpSwitch.enabled = True
+    [reply] = talk(LIST)  # the next request tries again
+    assert reply["result"]["tools"]
+
+
+def test_requests_at_once_share_one_new_session():
+    opened, replies = [], []
+
+    def studio(request):
+        message = json.loads(request.content)
+        if message["method"] == "initialize":
+            opened.append(f"session-{len(opened) + 1}")
+            result = {"protocolVersion": "2025-06-18"}
+            reply = {"jsonrpc": "2.0", "id": message["id"], "result": result}
+            return httpx.Response(200, json=reply, headers={"Mcp-Session-Id": opened[-1]})
+        if request.headers.get("mcp-session-id") != "session-2":  # the first has expired
+            return httpx.Response(404, json={"error": "Session not found"})
+        if "id" not in message:
+            return httpx.Response(202)
+        return httpx.Response(200, json={"jsonrpc": "2.0", "id": message["id"], "result": {}})
+
+    with httpx.Client(transport=httpx.MockTransport(studio)) as http:
+        link = bridge.Bridge(http, "http://127.0.0.1:8000/mcp", replies.append)
+        link.handle(json.dumps(INIT))
+        replies.clear()
+        with ThreadPoolExecutor(8) as pool:
+            for number in range(8):
+                pool.submit(link.handle, json.dumps(LIST | {"id": number}))
+    assert opened == ["session-1", "session-2"]
+    answers = [json.loads(reply) for reply in replies]
+    assert sorted(answer["id"] for answer in answers) == list(range(8))
+    assert all("result" in answer for answer in answers)

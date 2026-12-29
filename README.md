@@ -148,7 +148,7 @@ The MCP page lists the clients that are connected and used the app in the last 5
 the one making a clip as Working, and can stop any one of them. A client that `main.py mcp`
 connects then reports that you stopped it and exits; its clip is still finished and saved. A
 client that connects by address may reconnect by itself, so stop the server to keep every
-client out.
+client out. After a restart of the app or a long idle time, `main.py mcp` connects again by itself.
 
 The Logs tab of the MCP page shows the latest 1,000 lines of `data/music.log`.
 Clear logs empties it and deletes the older `data/music.old.log`. `[web]` marks work from

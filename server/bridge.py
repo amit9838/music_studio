@@ -28,6 +28,10 @@ START_SECONDS = 60
 # Longer than the 45 seconds a tool waits for a clip, so replies are not cut off.
 TIMEOUT = httpx.Timeout(10, read=120)
 INTERNAL_ERROR = -32603
+SESSION = "Mcp-Session-Id"
+# The studio adds this to its 404 when the user ended the session, rather than time or a restart.
+STOPPED_HEADER = "Music-Studio-Stopped"
+INITIALIZED = {"jsonrpc": "2.0", "method": "notifications/initialized"}
 STOPPED = (
     "The user stopped this connection in Music Studio. Reconnect this MCP server to use it again."
 )
@@ -47,7 +51,9 @@ class Bridge:
         self._url = url
         self._write = write
         self._on_stop = on_stop  # called when the user ends this connection in the studio
-        self._headers = {"Accept": "application/json, text/event-stream"}
+        self._headers = _new_headers()
+        self._hello: dict | None = None  # the client's initialize request, to connect again
+        self._reconnecting = threading.Lock()
 
     def handle(self, line: str) -> None:
         """Send one message from the client, and write every reply. Never raises."""
@@ -57,11 +63,10 @@ class Bridge:
             log.warning("Ignored a line that is not JSON")
             return
         try:
-            for reply in self._post(message):
-                self._remember(reply)
+            for reply in self._send(message):
                 self._write(json.dumps(reply))
         except (httpx.HTTPError, ValueError) as exc:
-            stopped = self._stopped(exc)
+            stopped = _stopped(exc)
             text = STOPPED if stopped else _explain(exc)
             log.warning("%s", text)
             if "id" in message and "method" in message:  # a request, which needs an answer
@@ -69,40 +74,73 @@ class Bridge:
             if stopped:
                 self._on_stop()
 
-    def _stopped(self, exc: Exception) -> bool:
-        """Whether the studio no longer knows this session, because the user ended it."""
-        status = exc.response.status_code if isinstance(exc, httpx.HTTPStatusError) else None
-        return status == 404 and "Mcp-Session-Id" in self._headers
+    def _send(self, message: dict) -> Iterator[dict]:
+        """Post a message. If its session has expired, connect again and post it once more."""
+        if isinstance(message, dict) and message.get("method") == "initialize":
+            self._hello = message
+        try:
+            yield from self._post(message, self._headers)
+        except httpx.HTTPStatusError as exc:
+            lost = exc.request.headers.get(SESSION)
+            if exc.response.status_code != 404 or not lost or _stopped(exc) or not self._hello:
+                raise
+            self._reconnect(self._hello, lost)
+            yield from self._post(message, self._headers)
+
+    def _reconnect(self, hello: dict, lost: str) -> None:
+        """Open a new session in place of the lost one, unless another request already has."""
+        with self._reconnecting:
+            if self._headers.get(SESSION) != lost:
+                return
+            headers = _new_headers()
+            for message in (hello, INITIALIZED):
+                for reply in self._post(message, headers):
+                    if "error" in reply:
+                        raise ValueError("it refused to open a new session")
+            self._headers = headers  # only now, so other requests never see half a session
+            log.info("Connected again: the studio had ended the session")
 
     def close(self) -> None:
         """End the session, so the studio forgets this client at once."""
-        if "Mcp-Session-Id" in self._headers:
+        if SESSION in self._headers:
             # If the studio has stopped, the session has ended anyway.
             with contextlib.suppress(httpx.HTTPError):
                 self._http.delete(self._url, headers=self._headers)
 
-    def _post(self, message: dict) -> Iterator[dict]:
-        with self._http.stream("POST", self._url, json=message, headers=self._headers) as reply:
+    def _post(self, message: dict, headers: dict[str, str]) -> Iterator[dict]:
+        """Yield each reply, and keep the session and protocol version it sets in headers."""
+        with self._http.stream("POST", self._url, json=message, headers=headers) as reply:
             if reply.is_error:
                 reply.read()
                 raise httpx.HTTPStatusError(_detail(reply), request=reply.request, response=reply)
-            if session := reply.headers.get("mcp-session-id"):
-                self._headers["Mcp-Session-Id"] = session
+            if session := reply.headers.get(SESSION):
+                headers[SESSION] = session
             if reply.status_code == 202:  # a notification, which has no answer
                 return
             if reply.headers.get("content-type", "").startswith("text/event-stream"):
                 for line in reply.iter_lines():
                     if line.startswith("data:") and line[5:].strip():
-                        yield json.loads(line[5:])
+                        yield _remember(json.loads(line[5:]), headers)
             else:
                 reply.read()
-                yield reply.json()
+                yield _remember(reply.json(), headers)
 
-    def _remember(self, reply: dict) -> None:
-        """Send the protocol version that the client and studio agreed on with each request."""
-        version = (reply.get("result") or {}).get("protocolVersion")
-        if isinstance(version, str):
-            self._headers["MCP-Protocol-Version"] = version
+
+def _new_headers() -> dict[str, str]:
+    return {"Accept": "application/json, text/event-stream"}
+
+
+def _remember(reply: dict, headers: dict[str, str]) -> dict:
+    """Send the protocol version that the client and studio agreed on with each request."""
+    version = (reply.get("result") or {}).get("protocolVersion")
+    if isinstance(version, str):
+        headers["MCP-Protocol-Version"] = version
+    return reply
+
+
+def _stopped(exc: Exception) -> bool:
+    """Whether the studio refused a message because the user ended this session."""
+    return isinstance(exc, httpx.HTTPStatusError) and STOPPED_HEADER in exc.response.headers
 
 
 def _error(request_id: Any, text: str) -> dict:
