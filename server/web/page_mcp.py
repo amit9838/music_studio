@@ -115,10 +115,18 @@ def remove_job(id: str) -> Result:
 
 
 @page.tool()
-async def delete_track(id: str) -> Result:
-    """Delete a track and its audio and MIDI files."""
-    if not await asyncio.to_thread(library.delete_track, id):
-        raise ValueError(f"No track has the id {id!r}")
+async def delete_tracks(ids: list[str]) -> Result:
+    """Delete tracks and their audio and MIDI files. Those that exist go even if some do not."""
+    if not ids:
+        raise ValueError("ids must name at least one track")
+    ids = list(dict.fromkeys(ids))
+
+    def delete() -> list[str]:
+        return [id for id in ids if not library.delete_track(id)]
+
+    if missing := await asyncio.to_thread(delete):
+        others = " The others were deleted." if len(missing) < len(ids) else ""
+        raise ValueError(f"No track has the id {', '.join(missing)}.{others}")
     return DONE
 
 

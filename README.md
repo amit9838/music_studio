@@ -12,6 +12,7 @@ connection. An AI assistant that you connect may need its own.
 - **Write it:** your AI assistant writes the notes and FluidSynth plays them with sampled instruments,
   for exact tunes and pieces of up to 10 minutes.
 - **Keep it:** the web page and MCP clients share one library, with playback, search and downloads.
+  Press Select on the Library page to delete several tracks together.
 
 ## Samples
 

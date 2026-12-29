@@ -70,5 +70,5 @@ def test_audio_plays_downloads_and_goes_with_the_track(client, ready):
     saved = client.get(url, params={"download": True}).headers["content-disposition"]
     assert saved.startswith("attachment") and saved.endswith('.wav"')
     assert client.get(f"/tracks/{job['id']}/midi").status_code == 404  # only written pieces
-    call(client, "delete_track", id=job["id"])
+    call(client, "delete_tracks", ids=[job["id"]])
     assert client.get(url).status_code == 404

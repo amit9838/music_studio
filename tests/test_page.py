@@ -9,6 +9,7 @@ from conftest import ToolFailed, call, wait_for
 
 from server import clients, mcp_server
 from server.bridge import STOPPED_HEADER
+from server.config import AUDIO_DIR
 from server.jobs import queue
 from server.model import catalog
 from server.web import page_mcp
@@ -22,7 +23,7 @@ def make(client, prompt="calm piano", **settings):
 def test_page_tools_are_not_offered_to_ai_clients():
     public = {tool.name for tool in asyncio.run(mcp_server.mcp.list_tools())}
     page = {tool.name for tool in asyncio.run(page_mcp.page.list_tools())}
-    assert {"delete_track", "delete_model", "download_model", "clear_logs"} <= page
+    assert {"delete_tracks", "delete_model", "download_model", "clear_logs"} <= page
     assert not page & public
 
 
@@ -43,10 +44,21 @@ def test_make_list_and_delete(client, ready):
     assert (job["status"], job["seed"], job["model"]) == ("done", 7, "small-8bit")
     [track] = call(client, "studio_status")["tracks"]
     assert track["id"] == job["id"]
-    assert call(client, "delete_track", id=track["id"]) == {"ok": True}
+    assert call(client, "delete_tracks", ids=[track["id"]]) == {"ok": True}
     assert call(client, "studio_status")["tracks"] == []
     with pytest.raises(ToolFailed, match="No track has the id"):
-        call(client, "delete_track", id=track["id"])
+        call(client, "delete_tracks", ids=[track["id"]])
+
+
+def test_delete_several_tracks(client, ready):
+    first, second, third, kept = (make(client, seed=seed)["id"] for seed in range(4))
+    assert call(client, "delete_tracks", ids=[first, second, first]) == {"ok": True}
+    with pytest.raises(ToolFailed, match=f"No track has the id {first}. The others were deleted"):
+        call(client, "delete_tracks", ids=[first, third])
+    with pytest.raises(ToolFailed, match="at least one track"):
+        call(client, "delete_tracks", ids=[])
+    assert [t["id"] for t in call(client, "studio_status")["tracks"]] == [kept]
+    assert [file.stem.endswith(kept) for file in AUDIO_DIR.glob("*.wav")] == [True]
 
 
 @pytest.mark.parametrize(

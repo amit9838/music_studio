@@ -167,6 +167,10 @@ td .name { white-space: nowrap; }
 td .badge { margin-top: 4px; }
 td.prompt { min-width: 180px; overflow-wrap: anywhere; }
 td .actions { flex-wrap: nowrap; }
+.picking .pick { width: 1px; padding-right: 4px; }
+.picking td.pick { padding-top: 21px; }
+.pick-page { display: none; margin-bottom: 12px; }
+.pages { display: flex; gap: 16px; align-items: center; justify-content: center; margin-top: 16px; }
 .num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .group { margin: 32px 0 0; }
 pre { margin: 10px 0; padding: 16px; font: 13px/1.6 ui-monospace, Menlo, monospace; white-space: pre-wrap; overflow-wrap: anywhere; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; }
@@ -280,6 +284,10 @@ code { font: 13px ui-monospace, Menlo, monospace; }
   td, td:first-child, td:last-child { padding: 0; border: 0; text-align: left; }
   td:not(:first-child) { grid-column: 2; }
   td.num { display: none; }
+  .picking tr { grid-template-columns: auto auto minmax(0, 1fr); }
+  .picking td.pick { width: auto; padding: 9px 0 0; }
+  .picking td:nth-child(n+3) { grid-column: 3; }
+  .pick-page { display: flex; }
   .line { grid-template-columns: minmax(0, 1fr) auto; gap: 6px 16px; padding: 14px 16px; }
   .line > .with-chip, .line > .actions { grid-column: 1 / -1; }
   .line > .best { grid-column: 1 / -1; }
